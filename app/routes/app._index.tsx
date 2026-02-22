@@ -6,7 +6,7 @@ import db from "../db.server";
 
 // ── Loader ──────────────────────────────────────────────
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
 
   const appUrl = (process.env.SHOPIFY_APP_URL || new URL(request.url).origin).replace(/\/$/, "");
 
@@ -17,6 +17,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     oauthClientsCount,
     totalRequests,
     recentLogs,
+    successCount,
+    errorCount,
   ] = await Promise.all([
     db.crmConnection.count(),
     db.crmConnection.count({ where: { status: "active" } }),
@@ -25,124 +27,25 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     db.accessLog.count(),
     db.accessLog.findMany({
       orderBy: { createdAt: "desc" },
-      take: 10,
+      take: 8,
       include: { connection: true },
     }),
+    db.accessLog.count({ where: { status: { lt: 400 } } }),
+    db.accessLog.count({ where: { status: { gte: 400 } } }),
   ]);
 
   return {
     appUrl,
+    shop: session.shop,
     connectionsCount,
     activeConnectionsCount,
     apiKeysCount,
     oauthClientsCount,
     totalRequests,
     recentLogs,
+    successCount,
+    errorCount,
   };
-};
-
-// ── Shared styles ────────────────────────────────────────
-const card: React.CSSProperties = {
-  textAlign: "center",
-  padding: "16px 12px",
-};
-
-const statVal: React.CSSProperties = {
-  fontSize: "28px",
-  fontWeight: 700,
-  color: "#202223",
-  lineHeight: 1.2,
-};
-
-const statLabel: React.CSSProperties = {
-  fontSize: "12px",
-  color: "#6d7175",
-  marginTop: "4px",
-};
-
-const baseUrlBox: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "10px",
-  flexWrap: "wrap",
-  padding: "14px 16px",
-  background: "#f1f8f5",
-  border: "1px solid #c9e8d9",
-  borderRadius: "10px",
-};
-
-const methodBadge: React.CSSProperties = {
-  display: "inline-block",
-  padding: "2px 8px",
-  fontSize: "11px",
-  fontWeight: 700,
-  borderRadius: "4px",
-  backgroundColor: "#e3f1df",
-  color: "#1a7e42",
-  letterSpacing: "0.5px",
-  fontFamily: "monospace",
-};
-
-const scopeBadge: React.CSSProperties = {
-  display: "inline-block",
-  padding: "2px 8px",
-  fontSize: "11px",
-  fontWeight: 500,
-  borderRadius: "10px",
-  backgroundColor: "#e4f5ee",
-  color: "#006e52",
-};
-
-const pathCode: React.CSSProperties = {
-  fontFamily: "monospace",
-  fontSize: "13px",
-  color: "#202223",
-  fontWeight: 500,
-};
-
-const tableWrap: React.CSSProperties = {
-  overflowX: "auto",
-  WebkitOverflowScrolling: "touch",
-};
-
-const th: React.CSSProperties = {
-  padding: "10px 12px",
-  fontSize: "12px",
-  fontWeight: 600,
-  color: "#6d7175",
-  textTransform: "uppercase" as const,
-  letterSpacing: "0.5px",
-  textAlign: "left",
-  borderBottom: "2px solid #e1e3e5",
-  whiteSpace: "nowrap",
-};
-
-const td: React.CSSProperties = {
-  padding: "10px 12px",
-  fontSize: "13px",
-  borderBottom: "1px solid #f1f2f3",
-  verticalAlign: "middle",
-};
-
-const stepNum: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "28px",
-  height: "28px",
-  borderRadius: "50%",
-  backgroundColor: "#008060",
-  color: "#fff",
-  fontWeight: 700,
-  fontSize: "13px",
-  flexShrink: 0,
-};
-
-const stepRow: React.CSSProperties = {
-  display: "flex",
-  alignItems: "flex-start",
-  gap: "12px",
-  padding: "12px 0",
 };
 
 // ── Endpoint data ────────────────────────────────────────
@@ -161,265 +64,540 @@ const ENDPOINTS = [
 export default function Dashboard() {
   const {
     appUrl,
+    shop,
     connectionsCount,
     activeConnectionsCount,
     apiKeysCount,
     oauthClientsCount,
     totalRequests,
     recentLogs,
+    successCount,
+    errorCount,
   } = useLoaderData<typeof loader>();
 
   const navigate = useNavigate();
+  const successRate = totalRequests > 0 ? Math.round((successCount / totalRequests) * 100) : 0;
 
   return (
-    <s-page heading="OrderSync CRM Dashboard">
+    <s-page heading="Dashboard">
 
-      {/* ── Getting Started ─────────────────────────────── */}
-      <s-section heading="Getting Started">
-        <s-box padding="base" borderWidth="base" borderRadius="base">
-          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-            <div style={stepRow}>
-              <span style={stepNum}>1</span>
-              <div>
-                <strong style={{ fontSize: "14px" }}>Generate credentials</strong>
-                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
-                  Create an API Key or OAuth2 client to authenticate your CRM.
-                </div>
-              </div>
+      {/* ══════════════════════════════════════════════════════
+          HERO WELCOME BANNER
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{
+          background: "linear-gradient(135deg, #004c3f 0%, #008060 50%, #00a47c 100%)",
+          borderRadius: "14px",
+          padding: "32px 28px",
+          color: "#fff",
+          position: "relative",
+          overflow: "hidden",
+        }}>
+          {/* Decorative circle */}
+          <div style={{
+            position: "absolute", right: "-40px", top: "-40px",
+            width: "180px", height: "180px", borderRadius: "50%",
+            background: "rgba(255,255,255,0.06)",
+          }} />
+          <div style={{
+            position: "absolute", right: "80px", bottom: "-30px",
+            width: "120px", height: "120px", borderRadius: "50%",
+            background: "rgba(255,255,255,0.04)",
+          }} />
+
+          <div style={{ position: "relative", zIndex: 1 }}>
+            <div style={{ fontSize: "12px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "1px", opacity: 0.8, marginBottom: "6px" }}>
+              OrderSync CRM API
             </div>
-            <div style={stepRow}>
-              <span style={stepNum}>2</span>
-              <div>
-                <strong style={{ fontSize: "14px" }}>Copy the Base URL</strong>
-                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
-                  Use the base URL shown below as prefix for all API calls.
-                </div>
-              </div>
+            <div style={{ fontSize: "22px", fontWeight: 700, marginBottom: "6px", lineHeight: 1.3 }}>
+              Welcome back 👋
             </div>
-            <div style={stepRow}>
-              <span style={stepNum}>3</span>
-              <div>
-                <strong style={{ fontSize: "14px" }}>Call API endpoints</strong>
-                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
-                  Send GET requests with your credentials to read Shopify data.
-                </div>
-              </div>
+            <div style={{ fontSize: "14px", opacity: 0.85, marginBottom: "20px", maxWidth: "500px", lineHeight: "22px" }}>
+              Your middleware API connects Shopify to your CRM. Generate credentials, configure scopes, and start syncing data in minutes.
             </div>
-            <div style={stepRow}>
-              <span style={stepNum}>4</span>
-              <div>
-                <strong style={{ fontSize: "14px" }}>Monitor activity</strong>
-                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
-                  Check the API Logs to track usage and diagnose errors.
-                </div>
-              </div>
+            <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+              <button
+                type="button"
+                onClick={() => navigate("/app/connections/new")}
+                style={{
+                  padding: "10px 22px", fontSize: "14px", fontWeight: 700,
+                  backgroundColor: "#fff", color: "#004c3f", border: "none",
+                  borderRadius: "8px", cursor: "pointer",
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+                  transition: "transform 0.1s ease",
+                }}
+              >
+                + Generate API Access
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/app/docs")}
+                style={{
+                  padding: "10px 22px", fontSize: "14px", fontWeight: 600,
+                  backgroundColor: "rgba(255,255,255,0.15)", color: "#fff",
+                  border: "1px solid rgba(255,255,255,0.3)",
+                  borderRadius: "8px", cursor: "pointer",
+                  transition: "all 0.1s ease",
+                }}
+              >
+                📖 API Docs
+              </button>
             </div>
           </div>
-          <div style={{ marginTop: "16px" }}>
-            <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
-              Generate New Access
-            </s-button>
+
+          {/* Store info pill */}
+          <div style={{
+            position: "absolute", top: "16px", right: "20px",
+            display: "flex", alignItems: "center", gap: "6px",
+            padding: "6px 12px", backgroundColor: "rgba(255,255,255,0.12)",
+            borderRadius: "20px", fontSize: "12px", fontWeight: 500,
+          }}>
+            <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: "#4ade80", display: "inline-block" }} />
+            {shop}
           </div>
-        </s-box>
+        </div>
       </s-section>
 
-      {/* ── Stats ────────────────────────────────────────── */}
-      <s-section heading="Overview">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+      {/* ══════════════════════════════════════════════════════
+          STATS BAR
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{
+          display: "flex", flexWrap: "wrap", gap: "0",
+          border: "1px solid #e1e3e5", borderRadius: "12px",
+          overflow: "hidden", backgroundColor: "#fff",
+        }}>
           {[
-            { value: activeConnectionsCount, label: "Active Connections", color: "#008060" },
-            { value: apiKeysCount, label: "API Keys", color: "#202223" },
-            { value: oauthClientsCount, label: "OAuth2 Clients", color: "#202223" },
-            { value: totalRequests, label: "Total Requests", color: "#202223" },
-          ].map((s) => (
-            <s-box key={s.label} padding="base" borderWidth="base" borderRadius="base" style={{ flex: "1 1 140px", minWidth: "140px" }}>
-              <div style={card}>
-                <div style={{ ...statVal, color: s.color }}>{s.value}</div>
-                <div style={statLabel}>{s.label}</div>
+            { val: activeConnectionsCount, total: connectionsCount, label: "Connections", icon: "🔗", accent: "#008060", sub: `${connectionsCount} total` },
+            { val: apiKeysCount, label: "API Keys", icon: "🔑", accent: "#1f5199", sub: "active" },
+            { val: oauthClientsCount, label: "OAuth2 Clients", icon: "🔒", accent: "#7c3aed", sub: "active" },
+            { val: totalRequests, label: "Total Requests", icon: "📊", accent: "#202223", sub: `${successRate}% success` },
+            { val: successCount, label: "Successful", icon: "✅", accent: "#008060", sub: `${errorCount} errors` },
+          ].map((s, idx) => (
+            <div key={s.label} style={{
+              flex: "1 1 0", minWidth: "140px",
+              padding: "20px",
+              borderRight: idx < 4 ? "1px solid #f1f2f3" : "none",
+              display: "flex", flexDirection: "column", gap: "4px",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <span style={{ fontSize: "18px", lineHeight: 1 }}>{s.icon}</span>
+                <span style={{ fontSize: "11px", fontWeight: 600, color: "#8c9196", textTransform: "uppercase", letterSpacing: "0.5px" }}>{s.label}</span>
               </div>
-            </s-box>
+              <div style={{ fontSize: "28px", fontWeight: 700, color: s.accent, lineHeight: 1.1, marginTop: "4px" }}>
+                {s.val}
+              </div>
+              <div style={{ fontSize: "12px", color: "#8c9196" }}>
+                {s.sub}
+              </div>
+            </div>
           ))}
         </div>
       </s-section>
 
-      {/* ── Base URL ─────────────────────────────────────── */}
-      <s-section heading="API Base URL">
-        <div style={baseUrlBox}>
-          <span style={{ fontSize: "13px", color: "#1a7e42", fontWeight: 600 }}>Base URL</span>
-          <code style={{
-            fontSize: "14px",
-            padding: "6px 14px",
-            background: "#fff",
-            borderRadius: "6px",
-            fontWeight: 600,
-            color: "#202223",
-            wordBreak: "break-all",
+      {/* ══════════════════════════════════════════════════════
+          BASE URL + GETTING STARTED (side by side)
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
+
+          {/* Base URL */}
+          <div style={{
+            flex: "1 1 400px",
             border: "1px solid #c9e8d9",
+            borderRadius: "12px",
+            overflow: "hidden",
           }}>
-            {appUrl}
-          </code>
-        </div>
-        <div style={{ fontSize: "12px", color: "#6d7175", marginTop: "8px" }}>
-          All endpoints below are relative to this URL. In production this will be your app&apos;s permanent domain.
+            <div style={{
+              padding: "14px 18px",
+              backgroundColor: "#f0fdf4",
+              borderBottom: "1px solid #c9e8d9",
+              display: "flex", alignItems: "center", gap: "8px",
+            }}>
+              <span style={{ fontSize: "16px" }}>🌐</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#004c3f" }}>API Base URL</span>
+            </div>
+            <div style={{ padding: "16px 18px" }}>
+              <code style={{
+                display: "block",
+                padding: "10px 14px",
+                background: "#f6f6f7",
+                borderRadius: "8px",
+                fontSize: "14px",
+                fontWeight: 600,
+                color: "#202223",
+                wordBreak: "break-all",
+                border: "1px solid #e1e3e5",
+                fontFamily: "monospace",
+              }}>
+                {appUrl}
+              </code>
+              <div style={{ fontSize: "12px", color: "#6d7175", marginTop: "10px", lineHeight: "18px" }}>
+                All endpoints are relative to this URL. In production, this becomes your app&apos;s permanent domain.
+              </div>
+            </div>
+          </div>
+
+          {/* Getting started steps */}
+          <div style={{
+            flex: "1 1 300px",
+            border: "1px solid #e1e3e5",
+            borderRadius: "12px",
+            overflow: "hidden",
+          }}>
+            <div style={{
+              padding: "14px 18px",
+              backgroundColor: "#f6f6f7",
+              borderBottom: "1px solid #e1e3e5",
+              display: "flex", alignItems: "center", gap: "8px",
+            }}>
+              <span style={{ fontSize: "16px" }}>🚀</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#202223" }}>Quick Start</span>
+            </div>
+            <div style={{ padding: "14px 18px" }}>
+              {[
+                { n: "1", text: "Generate API credentials" },
+                { n: "2", text: "Copy the Base URL" },
+                { n: "3", text: "Call endpoints with auth header" },
+                { n: "4", text: "Monitor logs & activity" },
+              ].map((step) => (
+                <div key={step.n} style={{
+                  display: "flex", alignItems: "center", gap: "10px",
+                  padding: "8px 0",
+                  borderBottom: step.n !== "4" ? "1px solid #f6f6f7" : "none",
+                }}>
+                  <span style={{
+                    display: "inline-flex", alignItems: "center", justifyContent: "center",
+                    width: "24px", height: "24px", borderRadius: "50%",
+                    backgroundColor: "#008060", color: "#fff",
+                    fontWeight: 700, fontSize: "12px", flexShrink: 0,
+                  }}>{step.n}</span>
+                  <span style={{ fontSize: "13px", color: "#202223", fontWeight: 500 }}>{step.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </s-section>
 
-      {/* ── REST Endpoints ───────────────────────────────── */}
-      <s-section heading="REST Endpoints (GET only)">
-        <s-box padding="base" borderWidth="base" borderRadius="base">
-          <div style={tableWrap}>
+      {/* ══════════════════════════════════════════════════════
+          REST ENDPOINTS TABLE
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{
+          border: "1px solid #e1e3e5",
+          borderRadius: "12px",
+          overflow: "hidden",
+        }}>
+          <div style={{
+            padding: "14px 18px",
+            backgroundColor: "#f6f6f7",
+            borderBottom: "1px solid #e1e3e5",
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+            flexWrap: "wrap", gap: "8px",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "16px" }}>📡</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#202223" }}>REST Endpoints</span>
+              <span style={{
+                fontSize: "11px", fontWeight: 600, color: "#008060",
+                backgroundColor: "#e4f5ee", padding: "2px 8px", borderRadius: "10px",
+              }}>GET only</span>
+            </div>
+            <span style={{ fontSize: "12px", color: "#6d7175" }}>{ENDPOINTS.length} endpoints available</span>
+          </div>
+          <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" as const }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr>
-                  <th style={th}>Method</th>
-                  <th style={th}>Path</th>
-                  <th style={th}>Description</th>
-                  <th style={th}>Scope</th>
+                <tr style={{ backgroundColor: "#fafbfb" }}>
+                  <th style={{ padding: "10px 18px", fontSize: "11px", fontWeight: 600, color: "#8c9196", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "left", borderBottom: "1px solid #e1e3e5" }}>Method</th>
+                  <th style={{ padding: "10px 18px", fontSize: "11px", fontWeight: 600, color: "#8c9196", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "left", borderBottom: "1px solid #e1e3e5" }}>Endpoint</th>
+                  <th style={{ padding: "10px 18px", fontSize: "11px", fontWeight: 600, color: "#8c9196", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "left", borderBottom: "1px solid #e1e3e5" }}>Description</th>
+                  <th style={{ padding: "10px 18px", fontSize: "11px", fontWeight: 600, color: "#8c9196", textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "left", borderBottom: "1px solid #e1e3e5" }}>Required Scope</th>
                 </tr>
               </thead>
               <tbody>
-                {ENDPOINTS.map((ep) => (
-                  <tr key={ep.path}>
-                    <td style={td}><span style={methodBadge}>GET</span></td>
-                    <td style={td}><code style={pathCode}>{ep.path}</code></td>
-                    <td style={td}>{ep.desc}</td>
-                    <td style={td}><span style={scopeBadge}>{ep.scope}</span></td>
+                {ENDPOINTS.map((ep, idx) => (
+                  <tr key={ep.path} style={{ backgroundColor: idx % 2 === 0 ? "#fff" : "#fafbfb" }}>
+                    <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3" }}>
+                      <span style={{
+                        display: "inline-block", padding: "3px 10px", fontSize: "11px", fontWeight: 700,
+                        borderRadius: "4px", backgroundColor: "#e3f1df", color: "#1a7e42", fontFamily: "monospace",
+                      }}>GET</span>
+                    </td>
+                    <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3" }}>
+                      <code style={{ fontFamily: "monospace", fontSize: "13px", color: "#202223", fontWeight: 600 }}>{ep.path}</code>
+                    </td>
+                    <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3", fontSize: "13px", color: "#44474a" }}>{ep.desc}</td>
+                    <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3" }}>
+                      <span style={{
+                        display: "inline-block", padding: "3px 10px", fontSize: "11px", fontWeight: 500,
+                        borderRadius: "10px", backgroundColor: "#e4f5ee", color: "#006e52",
+                      }}>{ep.scope}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </s-box>
+        </div>
       </s-section>
 
-      {/* ── Quick Test ───────────────────────────────────── */}
-      <s-section heading="Quick Test">
-        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
-          <div style={{ fontSize: "13px", color: "#6d7175", marginBottom: "8px" }}>
-            Replace <code>YOUR_API_KEY</code> with a generated key:
-          </div>
-          <code style={{
-            display: "block",
-            padding: "12px 14px",
-            background: "#1e1e1e",
-            color: "#d4d4d4",
-            borderRadius: "8px",
-            fontSize: "13px",
-            fontFamily: "monospace",
-            wordBreak: "break-all",
-            lineHeight: 1.6,
+      {/* ══════════════════════════════════════════════════════
+          QUICK TEST + AUTH METHODS (side by side)
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
+
+          {/* Quick Test */}
+          <div style={{
+            flex: "1 1 400px",
+            border: "1px solid #e1e3e5",
+            borderRadius: "12px",
+            overflow: "hidden",
           }}>
-            <span style={{ color: "#9cdcfe" }}>curl</span>{" "}
-            <span style={{ color: "#ce9178" }}>-H &quot;X-Api-Key: YOUR_API_KEY&quot;</span>{" "}
-            <span style={{ color: "#d4d4d4" }}>{appUrl}/api/v1/shop</span>
-          </code>
-        </s-box>
+            <div style={{
+              padding: "14px 18px",
+              backgroundColor: "#1e1e1e",
+              borderBottom: "1px solid #333",
+              display: "flex", alignItems: "center", gap: "8px",
+            }}>
+              <span style={{ fontSize: "14px" }}>⚡</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#d4d4d4" }}>Quick Test</span>
+              <span style={{ fontSize: "11px", color: "#888", marginLeft: "auto" }}>Terminal</span>
+            </div>
+            <div style={{ padding: "18px", backgroundColor: "#1e1e1e" }}>
+              <div style={{ fontSize: "12px", color: "#888", marginBottom: "10px" }}>
+                Replace <span style={{ color: "#dcdcaa" }}>YOUR_API_KEY</span> with a generated key:
+              </div>
+              <code style={{
+                display: "block",
+                padding: "14px 16px",
+                background: "#2d2d2d",
+                color: "#d4d4d4",
+                borderRadius: "8px",
+                fontSize: "13px",
+                fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
+                wordBreak: "break-all",
+                lineHeight: 1.7,
+                border: "1px solid #404040",
+              }}>
+                <span style={{ color: "#569cd6" }}>$</span>{" "}
+                <span style={{ color: "#dcdcaa" }}>curl</span>{" "}
+                <span style={{ color: "#ce9178" }}>-H &quot;X-Api-Key: YOUR_API_KEY&quot;</span>{" \\\n"}
+                {"  "}<span style={{ color: "#9cdcfe" }}>{appUrl}/api/v1/shop</span>
+              </code>
+              <div style={{ marginTop: "12px", fontSize: "12px", color: "#888", lineHeight: "18px" }}>
+                Or use <span style={{ color: "#dcdcaa" }}>Authorization: Bearer &lt;token&gt;</span> for OAuth2
+              </div>
+            </div>
+          </div>
+
+          {/* Auth Methods */}
+          <div style={{
+            flex: "1 1 280px",
+            border: "1px solid #e1e3e5",
+            borderRadius: "12px",
+            overflow: "hidden",
+          }}>
+            <div style={{
+              padding: "14px 18px",
+              backgroundColor: "#f6f6f7",
+              borderBottom: "1px solid #e1e3e5",
+              display: "flex", alignItems: "center", gap: "8px",
+            }}>
+              <span style={{ fontSize: "16px" }}>🛡️</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#202223" }}>Authentication</span>
+            </div>
+            <div style={{ padding: "0" }}>
+              {/* API Key */}
+              <div style={{ padding: "14px 18px", borderBottom: "1px solid #f1f2f3" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                  <span style={{ fontSize: "16px" }}>🔑</span>
+                  <strong style={{ fontSize: "13px", color: "#202223" }}>API Key</strong>
+                  <span style={{
+                    fontSize: "10px", fontWeight: 600, color: "#1f5199",
+                    backgroundColor: "#eef3fb", padding: "2px 6px", borderRadius: "4px",
+                  }}>SIMPLE</span>
+                </div>
+                <code style={{
+                  display: "block", fontSize: "12px", color: "#44474a",
+                  backgroundColor: "#f6f6f7", padding: "6px 10px", borderRadius: "6px",
+                  fontFamily: "monospace",
+                }}>X-Api-Key: osk_xxxx</code>
+                <div style={{ fontSize: "11px", color: "#8c9196", marginTop: "4px" }}>Best for server-to-server integrations</div>
+              </div>
+              {/* OAuth2 */}
+              <div style={{ padding: "14px 18px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                  <span style={{ fontSize: "16px" }}>🔒</span>
+                  <strong style={{ fontSize: "13px", color: "#202223" }}>OAuth2</strong>
+                  <span style={{
+                    fontSize: "10px", fontWeight: 600, color: "#7c3aed",
+                    backgroundColor: "#f5f0ff", padding: "2px 6px", borderRadius: "4px",
+                  }}>ADVANCED</span>
+                </div>
+                <code style={{
+                  display: "block", fontSize: "12px", color: "#44474a",
+                  backgroundColor: "#f6f6f7", padding: "6px 10px", borderRadius: "6px",
+                  fontFamily: "monospace",
+                }}>Authorization: Bearer &lt;token&gt;</code>
+                <div style={{ fontSize: "11px", color: "#8c9196", marginTop: "4px" }}>Token refresh for CRM platforms</div>
+              </div>
+            </div>
+          </div>
+        </div>
       </s-section>
 
-      {/* ── Recent Activity ──────────────────────────────── */}
-      <s-section heading="Recent API Activity">
-        {recentLogs.length === 0 ? (
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={{ textAlign: "center", padding: "24px 16px" }}>
-              <div style={{ fontSize: "14px", color: "#6d7175", marginBottom: "12px" }}>
-                No API activity yet. Generate credentials and connect a CRM to see requests here.
-              </div>
-              <s-button variant="tertiary" onClick={() => navigate("/app/connections/new")}>
-                Generate API Access
-              </s-button>
+      {/* ══════════════════════════════════════════════════════
+          RECENT ACTIVITY
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{
+          border: "1px solid #e1e3e5",
+          borderRadius: "12px",
+          overflow: "hidden",
+        }}>
+          <div style={{
+            padding: "14px 18px",
+            backgroundColor: "#f6f6f7",
+            borderBottom: "1px solid #e1e3e5",
+            display: "flex", justifyContent: "space-between", alignItems: "center",
+            flexWrap: "wrap", gap: "8px",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "16px" }}>📋</span>
+              <span style={{ fontSize: "13px", fontWeight: 700, color: "#202223" }}>Recent API Activity</span>
+              {totalRequests > 0 && (
+                <span style={{
+                  fontSize: "11px", fontWeight: 600, color: "#6d7175",
+                  backgroundColor: "#e1e3e5", padding: "2px 8px", borderRadius: "10px",
+                }}>{totalRequests} total</span>
+              )}
             </div>
-          </s-box>
-        ) : (
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={tableWrap}>
+            {recentLogs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate("/app/logs")}
+                style={{
+                  fontSize: "12px", fontWeight: 600, color: "#008060",
+                  backgroundColor: "transparent", border: "none", cursor: "pointer",
+                  padding: "4px 8px",
+                }}
+              >
+                View all logs →
+              </button>
+            )}
+          </div>
+
+          {recentLogs.length === 0 ? (
+            <div style={{ textAlign: "center", padding: "40px 20px" }}>
+              <div style={{ fontSize: "32px", marginBottom: "8px", opacity: 0.3 }}>📋</div>
+              <div style={{ fontSize: "14px", fontWeight: 600, color: "#202223", marginBottom: "4px" }}>No API activity yet</div>
+              <div style={{ fontSize: "13px", color: "#6d7175", marginBottom: "16px", maxWidth: "360px", marginInline: "auto", lineHeight: "20px" }}>
+                Generate API credentials and connect a CRM to start seeing requests here.
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/app/connections/new")}
+                style={{
+                  padding: "8px 18px", fontSize: "13px", fontWeight: 600,
+                  backgroundColor: "#008060", color: "#fff", border: "none",
+                  borderRadius: "8px", cursor: "pointer",
+                }}
+              >
+                Generate API Access
+              </button>
+            </div>
+          ) : (
+            <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" as const }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
-                  <tr>
-                    <th style={th}>Time</th>
-                    <th style={th}>Connection</th>
-                    <th style={th}>Endpoint</th>
-                    <th style={th}>Status</th>
-                    <th style={th}>Duration</th>
+                  <tr style={{ backgroundColor: "#fafbfb" }}>
+                    {["Time", "Connection", "Endpoint", "Status", "Duration"].map((h) => (
+                      <th key={h} style={{
+                        padding: "10px 18px", fontSize: "11px", fontWeight: 600, color: "#8c9196",
+                        textTransform: "uppercase", letterSpacing: "0.5px", textAlign: "left",
+                        borderBottom: "1px solid #e1e3e5", whiteSpace: "nowrap",
+                      }}>{h}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {recentLogs.map((log: any) => (
-                    <tr key={log.id}>
-                      <td style={{ ...td, whiteSpace: "nowrap" }}>
+                  {recentLogs.map((log: any, idx: number) => (
+                    <tr key={log.id} style={{ backgroundColor: idx % 2 === 0 ? "#fff" : "#fafbfb" }}>
+                      <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3", whiteSpace: "nowrap", fontSize: "12px", color: "#6d7175" }}>
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
-                      <td style={td}>{log.connection?.name || "—"}</td>
-                      <td style={td}>
-                        <span style={methodBadge}>{log.method}</span>{" "}
-                        <code style={{ fontSize: "12px" }}>{log.endpoint}</code>
+                      <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3", fontSize: "13px", fontWeight: 500, color: "#202223" }}>
+                        {log.connection?.name || "—"}
                       </td>
-                      <td style={td}>
-                        <s-badge tone={log.status < 400 ? "success" : "critical"}>
-                          {log.status}
-                        </s-badge>
+                      <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3" }}>
+                        <span style={{
+                          display: "inline-block", padding: "2px 8px", fontSize: "10px", fontWeight: 700,
+                          borderRadius: "4px", backgroundColor: "#e3f1df", color: "#1a7e42", fontFamily: "monospace",
+                          marginRight: "6px",
+                        }}>{log.method}</span>
+                        <code style={{ fontSize: "12px", color: "#44474a" }}>{log.endpoint}</code>
                       </td>
-                      <td style={td}>{log.duration ? `${log.duration}ms` : "—"}</td>
+                      <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3" }}>
+                        <span style={{
+                          display: "inline-block", padding: "3px 10px", fontSize: "11px", fontWeight: 700,
+                          borderRadius: "10px",
+                          backgroundColor: log.status < 400 ? "#e4f5ee" : "#fce4ec",
+                          color: log.status < 400 ? "#006e52" : "#c62828",
+                        }}>{log.status}</span>
+                      </td>
+                      <td style={{ padding: "10px 18px", borderBottom: "1px solid #f1f2f3", fontSize: "12px", color: "#6d7175" }}>
+                        {log.duration ? `${log.duration}ms` : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </s-box>
-        )}
-        {recentLogs.length > 0 && (
-          <div style={{ marginTop: "8px" }}>
-            <s-button variant="tertiary" onClick={() => navigate("/app/logs")}>
-              View All Logs
-            </s-button>
-          </div>
-        )}
+          )}
+        </div>
       </s-section>
 
-      {/* ── Sidebar: Quick Links ─────────────────────────── */}
-      <s-section slot="aside" heading="Quick Links">
-        <s-unordered-list>
-          <s-list-item>
-            <s-link href="/app/connections/new">Generate API Access</s-link>
-          </s-list-item>
-          <s-list-item>
-            <s-link href="/app/connections">Manage Connections</s-link>
-          </s-list-item>
-          <s-list-item>
-            <s-link href="/app/docs">API Documentation</s-link>
-          </s-list-item>
-          <s-list-item>
-            <s-link href="/app/logs">API Logs</s-link>
-          </s-list-item>
-          <s-list-item>
-            <s-link href="/app/settings">Settings</s-link>
-          </s-list-item>
-        </s-unordered-list>
+      {/* ══════════════════════════════════════════════════════
+          FOOTER NAV BAR
+          ══════════════════════════════════════════════════════ */}
+      <s-section>
+        <div style={{
+          display: "flex", gap: "12px", flexWrap: "wrap",
+          padding: "16px 20px",
+          backgroundColor: "#f6f6f7",
+          borderRadius: "10px",
+          border: "1px solid #e1e3e5",
+          alignItems: "center",
+          justifyContent: "center",
+        }}>
+          {[
+            { label: "🔑 Generate Access", path: "/app/connections/new" },
+            { label: "🔗 Connections", path: "/app/connections" },
+            { label: "📖 API Docs", path: "/app/docs" },
+            { label: "📋 Logs", path: "/app/logs" },
+            { label: "⚙️ Settings", path: "/app/settings" },
+          ].map((link) => (
+            <button
+              key={link.path}
+              type="button"
+              onClick={() => navigate(link.path)}
+              style={{
+                padding: "8px 16px", fontSize: "13px", fontWeight: 600,
+                color: "#202223", backgroundColor: "#fff",
+                border: "1px solid #e1e3e5", borderRadius: "8px",
+                cursor: "pointer", transition: "all 0.1s ease",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {link.label}
+            </button>
+          ))}
+        </div>
       </s-section>
 
-      {/* ── Sidebar: Auth Methods ─────────────────────────── */}
-      <s-section slot="aside" heading="Authentication">
-        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
-          <div style={{ fontSize: "12px", lineHeight: "20px" }}>
-            <div style={{ marginBottom: "12px" }}>
-              <strong>API Key</strong>
-              <div style={{ color: "#6d7175", marginTop: "2px" }}>
-                Header: <code>X-Api-Key: osk_xxx</code><br />
-                Simple, fast, best for server integrations.
-              </div>
-            </div>
-            <div>
-              <strong>OAuth2</strong>
-              <div style={{ color: "#6d7175", marginTop: "2px" }}>
-                Header: <code>Authorization: Bearer &lt;token&gt;</code><br />
-                Token refresh support for CRM platforms.
-              </div>
-            </div>
-            <div style={{ marginTop: "12px" }}>
-              <s-link href="/app/docs">Full documentation →</s-link>
-            </div>
-          </div>
-        </s-box>
-      </s-section>
     </s-page>
   );
 }
