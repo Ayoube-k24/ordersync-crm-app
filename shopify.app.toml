@@ -20,6 +20,11 @@ api_version = "2025-10"
   topics = [ "app/scopes_update" ]
   uri = "/webhooks/app/scopes_update"
 
+[webhooks.privacy_compliance]
+customer_data_request_url = "/webhooks/customers/data_request"
+customer_deletion_url = "/webhooks/customers/redact"
+shop_deletion_url = "/webhooks/shop/redact"
+
 [access_scopes]
 # Read-only scopes for CRM synchronization
 scopes = "read_customers,read_orders,read_products,read_inventory,read_locations"
