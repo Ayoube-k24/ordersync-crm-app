@@ -50,59 +50,65 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 // ── Styles ──────────────────────────────────────────────
-const btnStyle: React.CSSProperties = {
-  padding: "6px 12px",
-  fontSize: "13px",
-  fontWeight: 600,
-  color: "#202223",
-  backgroundColor: "#fff",
-  border: "1px solid #8c9196",
-  borderRadius: "8px",
-  cursor: "pointer",
-  textDecoration: "none",
-  display: "inline-block",
-  lineHeight: "20px",
-};
-
-const btnDangerStyle: React.CSSProperties = {
-  ...btnStyle,
-  color: "#d72c0d",
-  borderColor: "#d72c0d",
-};
-
-const filterBtnStyle = (isActive: boolean): React.CSSProperties => ({
-  padding: "4px 12px",
+const segBtn = (active: boolean): React.CSSProperties => ({
+  padding: "6px 14px",
   fontSize: "12px",
   fontWeight: 600,
-  color: isActive ? "#fff" : "#202223",
-  backgroundColor: isActive ? "#008060" : "#fff",
-  border: `1px solid ${isActive ? "#008060" : "#c9cccf"}`,
-  borderRadius: "20px",
+  color: active ? "#fff" : "#44474a",
+  backgroundColor: active ? "#008060" : "transparent",
+  border: "none",
+  borderRadius: "6px",
   cursor: "pointer",
-  lineHeight: "20px",
-  transition: "all 0.1s ease",
+  lineHeight: "18px",
+  transition: "all 0.12s ease",
+  whiteSpace: "nowrap" as const,
 });
+
+const chip = (bg: string, fg: string): React.CSSProperties => ({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "4px",
+  fontSize: "12px",
+  padding: "4px 10px",
+  borderRadius: "12px",
+  fontWeight: 500,
+  whiteSpace: "nowrap" as const,
+  backgroundColor: bg,
+  color: fg,
+});
+
+const scopeChip: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  fontSize: "11px",
+  padding: "3px 10px",
+  borderRadius: "12px",
+  fontWeight: 500,
+  whiteSpace: "nowrap" as const,
+  backgroundColor: "#e4f5ee",
+  color: "#006e52",
+};
 
 // ── Helpers ─────────────────────────────────────────────
 function getAuthType(conn: any): string {
-  const hasApiKeys = conn.apiKeys.length > 0;
+  const hasApi = conn.apiKeys.length > 0;
   const hasOAuth = conn.oauthClients.length > 0;
-  if (hasApiKeys && hasOAuth) return "both";
+  if (hasApi && hasOAuth) return "both";
   if (hasOAuth) return "oauth";
   return "api_key";
 }
 
-function getAuthLabel(authType: string): string {
-  if (authType === "both") return "API Key + OAuth2";
-  if (authType === "oauth") return "OAuth2";
+function getAuthLabel(t: string): string {
+  if (t === "both") return "API Key + OAuth2";
+  if (t === "oauth") return "OAuth2";
   return "API Key";
 }
 
 function getUniqueScopes(conn: any): string[] {
-  const scopes = new Set<string>();
-  conn.apiKeys.forEach((k: any) => k.scopes?.split(",").forEach((s: string) => scopes.add(s.trim())));
-  conn.oauthClients.forEach((c: any) => c.scopes?.split(",").forEach((s: string) => scopes.add(s.trim())));
-  return Array.from(scopes);
+  const s = new Set<string>();
+  conn.apiKeys.forEach((k: any) => k.scopes?.split(",").forEach((v: string) => s.add(v.trim())));
+  conn.oauthClients.forEach((c: any) => c.scopes?.split(",").forEach((v: string) => s.add(v.trim())));
+  return Array.from(s);
 }
 
 // ── Component ───────────────────────────────────────────
@@ -112,213 +118,264 @@ export default function Connections() {
   const navigation = useNavigation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isSubmitting = navigation.state === "submitting";
 
   const filterAuth = searchParams.get("auth") || "all";
   const filterStatus = searchParams.get("status") || "all";
 
   const setFilter = (key: string, value: string) => {
-    const params = new URLSearchParams(searchParams);
-    if (value === "all") {
-      params.delete(key);
-    } else {
-      params.set(key, value);
-    }
-    setSearchParams(params);
+    const p = new URLSearchParams(searchParams);
+    value === "all" ? p.delete(key) : p.set(key, value);
+    setSearchParams(p);
   };
 
-  // Apply filters
-  const filteredConnections = connections.filter((conn: any) => {
-    const authType = getAuthType(conn);
-
-    if (filterStatus !== "all" && conn.status !== filterStatus) return false;
-    if (filterAuth !== "all" && authType !== filterAuth) return false;
-
+  const filtered = connections.filter((c: any) => {
+    if (filterStatus !== "all" && c.status !== filterStatus) return false;
+    if (filterAuth !== "all" && getAuthType(c) !== filterAuth) return false;
     return true;
   });
 
-  const handleToggle = (connectionId: string) => {
+  const handleToggle = (id: string) => {
     const fd = new FormData();
     fd.set("_action", "toggle");
-    fd.set("connectionId", connectionId);
+    fd.set("connectionId", id);
     submit(fd, { method: "post" });
   };
 
-  const handleDelete = (connectionId: string) => {
-    if (confirm("Delete this connection and all its API keys/credentials?")) {
+  const handleDelete = (id: string) => {
+    if (confirm("Delete this connection and all its credentials?")) {
       const fd = new FormData();
       fd.set("_action", "delete");
-      fd.set("connectionId", connectionId);
+      fd.set("connectionId", id);
       submit(fd, { method: "post" });
     }
   };
 
-  // Stats
   const totalActive = connections.filter((c: any) => c.status === "active").length;
-  const totalApiKey = connections.filter((c: any) => getAuthType(c) === "api_key" || getAuthType(c) === "both").length;
-  const totalOAuth = connections.filter((c: any) => getAuthType(c) === "oauth" || getAuthType(c) === "both").length;
+  const totalApiKey = connections.filter((c: any) => { const t = getAuthType(c); return t === "api_key" || t === "both"; }).length;
+  const totalOAuth = connections.filter((c: any) => { const t = getAuthType(c); return t === "oauth" || t === "both"; }).length;
+  const isFiltered = filterAuth !== "all" || filterStatus !== "all";
 
   return (
     <s-page heading="API Access Management">
-      <div slot="primary-action">
-        <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
-          Generate New Access
-        </s-button>
-      </div>
 
-      {/* Stats bar */}
+      {/* ── Top Action Bar ─────────────────────────────── */}
+      <s-section>
+        <div style={{
+          display: "flex", justifyContent: "space-between", alignItems: "center",
+          flexWrap: "wrap", gap: "12px",
+          padding: "16px 20px",
+          background: "linear-gradient(135deg, #f0fdf4 0%, #e8f5e9 100%)",
+          border: "1px solid #c9e8d9",
+          borderRadius: "12px",
+        }}>
+          <div>
+            <div style={{ fontSize: "16px", fontWeight: 700, color: "#202223" }}>API Access Management</div>
+            <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
+              Generate and manage API credentials for your CRM integrations
+            </div>
+          </div>
+          <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
+            + Generate New Access
+          </s-button>
+        </div>
+      </s-section>
+
+      {/* ── Stats + Filters combined ─────────────────────── */}
       {connections.length > 0 && (
         <s-section>
-          <s-stack direction="inline" gap="base">
-            <s-box padding="base" borderWidth="base" borderRadius="base">
-              <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "24px", fontWeight: 700, color: "#202223" }}>{connections.length}</div>
-                <div style={{ fontSize: "12px", color: "#6d7175" }}>Total Connections</div>
+          {/* Stats bar */}
+          <div style={{
+            display: "flex", flexWrap: "wrap", gap: "0",
+            border: "1px solid #e1e3e5", borderRadius: "12px",
+            overflow: "hidden", backgroundColor: "#fff",
+          }}>
+            {[
+              { val: connections.length, label: "Total", icon: "📊", bg: "#f6f6f7", accent: "#202223" },
+              { val: totalActive, label: "Active", icon: "✅", bg: "#f0fdf4", accent: "#008060" },
+              { val: totalApiKey, label: "API Key", icon: "🔑", bg: "#eef3fb", accent: "#1f5199" },
+              { val: totalOAuth, label: "OAuth2", icon: "🔒", bg: "#f5f0ff", accent: "#7c3aed" },
+            ].map((s, idx) => (
+              <div key={s.label} style={{
+                flex: "1 1 0", minWidth: "120px",
+                display: "flex", alignItems: "center", gap: "12px",
+                padding: "18px 20px",
+                backgroundColor: s.bg,
+                borderRight: idx < 3 ? "1px solid #e1e3e5" : "none",
+              }}>
+                <span style={{ fontSize: "24px", lineHeight: 1 }}>{s.icon}</span>
+                <div>
+                  <div style={{ fontSize: "24px", fontWeight: 700, color: s.accent, lineHeight: 1.1 }}>{s.val}</div>
+                  <div style={{ fontSize: "12px", color: "#6d7175", fontWeight: 600, marginTop: "2px", textTransform: "uppercase", letterSpacing: "0.5px" }}>{s.label}</div>
+                </div>
               </div>
-            </s-box>
-            <s-box padding="base" borderWidth="base" borderRadius="base">
-              <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "24px", fontWeight: 700, color: "#008060" }}>{totalActive}</div>
-                <div style={{ fontSize: "12px", color: "#6d7175" }}>Active</div>
-              </div>
-            </s-box>
-            <s-box padding="base" borderWidth="base" borderRadius="base">
-              <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "24px", fontWeight: 700, color: "#202223" }}>{totalApiKey}</div>
-                <div style={{ fontSize: "12px", color: "#6d7175" }}>With API Key</div>
-              </div>
-            </s-box>
-            <s-box padding="base" borderWidth="base" borderRadius="base">
-              <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: "24px", fontWeight: 700, color: "#202223" }}>{totalOAuth}</div>
-                <div style={{ fontSize: "12px", color: "#6d7175" }}>With OAuth2</div>
-              </div>
-            </s-box>
-          </s-stack>
-        </s-section>
-      )}
+            ))}
+          </div>
 
-      {/* Filters */}
-      {connections.length > 0 && (
-        <s-section>
-          <div style={{ display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center" }}>
-            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-              <span style={{ fontSize: "13px", color: "#6d7175", fontWeight: 600 }}>Status:</span>
-              <button type="button" style={filterBtnStyle(filterStatus === "all")} onClick={() => setFilter("status", "all")}>All</button>
-              <button type="button" style={filterBtnStyle(filterStatus === "active")} onClick={() => setFilter("status", "active")}>Active</button>
-              <button type="button" style={filterBtnStyle(filterStatus === "inactive")} onClick={() => setFilter("status", "inactive")}>Inactive</button>
+          {/* Filter toolbar */}
+          <div style={{
+            display: "flex", alignItems: "center",
+            gap: "16px",
+            marginTop: "16px",
+            padding: "10px 16px",
+            backgroundColor: "#fff",
+            border: "1px solid #e1e3e5",
+            borderRadius: "10px",
+            flexWrap: "wrap",
+          }}>
+            {/* Status segment */}
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "12px", color: "#8c9196", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>Status</span>
+              <div style={{ display: "flex", gap: "2px", padding: "3px", backgroundColor: "#f6f6f7", borderRadius: "8px" }}>
+                {[
+                  { v: "all", l: "All" },
+                  { v: "active", l: "● Active" },
+                  { v: "inactive", l: "○ Inactive" },
+                ].map((f) => (
+                  <button key={f.v} type="button" style={segBtn(filterStatus === f.v)} onClick={() => setFilter("status", f.v)}>
+                    {f.l}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-              <span style={{ fontSize: "13px", color: "#6d7175", fontWeight: 600 }}>Auth:</span>
-              <button type="button" style={filterBtnStyle(filterAuth === "all")} onClick={() => setFilter("auth", "all")}>All</button>
-              <button type="button" style={filterBtnStyle(filterAuth === "api_key")} onClick={() => setFilter("auth", "api_key")}>API Key</button>
-              <button type="button" style={filterBtnStyle(filterAuth === "oauth")} onClick={() => setFilter("auth", "oauth")}>OAuth2</button>
-              <button type="button" style={filterBtnStyle(filterAuth === "both")} onClick={() => setFilter("auth", "both")}>Both</button>
+
+            {/* Divider */}
+            <div style={{ width: "1px", height: "28px", backgroundColor: "#e1e3e5" }} />
+
+            {/* Auth segment */}
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span style={{ fontSize: "12px", color: "#8c9196", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.5px" }}>Auth</span>
+              <div style={{ display: "flex", gap: "2px", padding: "3px", backgroundColor: "#f6f6f7", borderRadius: "8px" }}>
+                {[
+                  { v: "all", l: "All" },
+                  { v: "api_key", l: "🔑 API Key" },
+                  { v: "oauth", l: "🔒 OAuth2" },
+                  { v: "both", l: "🛡️ Both" },
+                ].map((f) => (
+                  <button key={f.v} type="button" style={segBtn(filterAuth === f.v)} onClick={() => setFilter("auth", f.v)}>
+                    {f.l}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {/* Result count + clear */}
+            {isFiltered && (
+              <>
+                <div style={{ flex: 1 }} />
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{
+                    fontSize: "12px", fontWeight: 600, color: "#008060",
+                    padding: "4px 10px", backgroundColor: "#e4f5ee", borderRadius: "12px",
+                  }}>
+                    {filtered.length} of {connections.length}
+                  </span>
+                  <button type="button" onClick={() => { setFilter("status", "all"); setFilter("auth", "all"); }}
+                    style={{
+                      fontSize: "12px", fontWeight: 600, color: "#d72c0d", backgroundColor: "transparent",
+                      border: "none", cursor: "pointer", padding: "4px 6px", borderRadius: "4px",
+                    }}>
+                    ✕ Clear
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </s-section>
       )}
 
-      {/* Empty state */}
+      {/* ── List ────────────────────────────────────────── */}
       {connections.length === 0 ? (
         <s-section>
           <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={{ textAlign: "center", padding: "32px" }}>
-              <div style={{ fontSize: "32px", marginBottom: "12px" }}>{"\uD83D\uDD17"}</div>
-              <h2 style={{ margin: "0 0 8px", fontSize: "16px" }}>No API access generated yet</h2>
-              <p style={{ margin: "0 0 16px", color: "#6d7175" }}>
-                Generate your first API access to allow CRMs to read your Shopify store data.
-              </p>
+            <div style={{ textAlign: "center", padding: "48px 20px" }}>
+              <div style={{ fontSize: "40px", marginBottom: "12px", opacity: 0.35 }}>🔑</div>
+              <div style={{ fontSize: "17px", fontWeight: 600, marginBottom: "8px", color: "#202223" }}>No API access generated yet</div>
+              <div style={{ fontSize: "14px", color: "#6d7175", marginBottom: "24px", maxWidth: "420px", marginInline: "auto", lineHeight: "22px" }}>
+                Generate your first API credentials to allow external CRMs to securely read your Shopify store data.
+              </div>
               <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
                 Generate API Access
               </s-button>
             </div>
           </s-box>
         </s-section>
-      ) : filteredConnections.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <s-section>
           <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={{ textAlign: "center", padding: "24px" }}>
-              <p style={{ margin: 0, color: "#6d7175" }}>No connections match the current filters.</p>
+            <div style={{ textAlign: "center", padding: "32px 20px" }}>
+              <div style={{ fontSize: "14px", color: "#6d7175", marginBottom: "12px" }}>No connections match the current filters.</div>
+              <s-button variant="tertiary" onClick={() => { setFilter("status", "all"); setFilter("auth", "all"); }}>
+                Clear Filters
+              </s-button>
             </div>
           </s-box>
         </s-section>
       ) : (
         <s-section>
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            {filteredConnections.map((conn: any) => {
+            {filtered.map((conn: any) => {
               const authType = getAuthType(conn);
               const scopes = getUniqueScopes(conn);
-              const activeApiKeys = conn.apiKeys.filter((k: any) => k.isActive).length;
+              const activeKeys = conn.apiKeys.filter((k: any) => k.isActive).length;
               const activeOAuth = conn.oauthClients.filter((c: any) => c.isActive).length;
+              const isActive = conn.status === "active";
 
               return (
-                <s-box
+                <div
                   key={conn.id}
-                  padding="base"
-                  borderWidth="base"
-                  borderRadius="base"
+                  style={{
+                    border: "1px solid #e1e3e5",
+                    borderRadius: "12px",
+                    borderLeft: `4px solid ${isActive ? "#008060" : "#8c9196"}`,
+                    backgroundColor: "#fff",
+                    overflow: "hidden",
+                  }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px" }}>
-                    <div style={{ flex: 1, minWidth: "240px" }}>
-                      {/* Name + badges */}
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" }}>
-                        <strong style={{ fontSize: "15px" }}>{conn.name}</strong>
-                        <s-badge tone={conn.status === "active" ? "success" : "warning"}>
-                          {conn.status}
-                        </s-badge>
-                        <s-badge>{conn.type}</s-badge>
-                        <s-badge tone="info">{getAuthLabel(authType)}</s-badge>
-                      </div>
-
-                      {/* Scopes */}
-                      <div style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "8px" }}>
-                        {scopes.map((scope) => (
-                          <span
-                            key={scope}
-                            style={{
-                              fontSize: "11px",
-                              padding: "2px 8px",
-                              borderRadius: "10px",
-                              backgroundColor: "#e4f5ee",
-                              color: "#006e52",
-                              fontWeight: 500,
-                            }}
-                          >
-                            {scope}
-                          </span>
-                        ))}
-                      </div>
-
-                      {/* Meta info */}
-                      <div style={{ fontSize: "13px", color: "#6d7175" }}>
-                        Shop: {conn.shop}
-                        {" | "}API Keys: {activeApiKeys}/{conn.apiKeys.length}
-                        {" | "}OAuth: {activeOAuth}/{conn.oauthClients.length}
-                        {" | "}Requests: {conn._count.accessLogs}
-                        {" | "}Created: {new Date(conn.createdAt).toLocaleDateString()}
-                      </div>
+                  {/* Top row: name + status + actions */}
+                  <div style={{
+                    display: "flex", justifyContent: "space-between", alignItems: "center",
+                    padding: "16px 20px 12px", flexWrap: "wrap", gap: "12px",
+                    borderBottom: "1px solid #f1f2f3",
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                      <strong style={{ fontSize: "16px", color: "#202223" }}>{conn.name}</strong>
+                      <s-badge tone={isActive ? "success" : "warning"}>{conn.status}</s-badge>
+                      <s-badge tone="info">{getAuthLabel(authType)}</s-badge>
+                      <s-badge>{conn.type}</s-badge>
                     </div>
-
-                    {/* Actions */}
-                    <div style={{ display: "flex", gap: "8px", flexShrink: 0, alignItems: "center" }}>
-                      <s-button onClick={() => navigate(`/app/connections/${conn.id}`)}>Manage</s-button>
-                      <button
-                        type="button"
-                        style={btnStyle}
-                        onClick={() => handleToggle(conn.id)}
-                      >
+                    <div style={{ display: "flex", gap: "8px", flexShrink: 0, alignItems: "center", flexWrap: "wrap" }}>
+                      <s-button variant="primary" onClick={() => navigate(`/app/connections/${conn.id}`)}>Manage</s-button>
+                      <s-button onClick={() => handleToggle(conn.id)} disabled={isSubmitting || undefined}>
                         {conn.status === "active" ? "Disable" : "Enable"}
-                      </button>
-                      <button
-                        type="button"
-                        style={btnDangerStyle}
-                        onClick={() => handleDelete(conn.id)}
-                      >
+                      </s-button>
+                      <s-button tone="critical" onClick={() => handleDelete(conn.id)} disabled={isSubmitting || undefined}>
                         Delete
-                      </button>
+                      </s-button>
                     </div>
                   </div>
-                </s-box>
+
+                  {/* Bottom row: details */}
+                  <div style={{ padding: "14px 20px 16px" }}>
+                    {/* Scopes */}
+                    {scopes.length > 0 && (
+                      <div style={{ display: "flex", gap: "5px", flexWrap: "wrap", marginBottom: "12px" }}>
+                        {scopes.map((scope) => (
+                          <span key={scope} style={scopeChip}>{scope}</span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Meta chips */}
+                    <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                      <span style={chip("#eef0fb", "#3b5998")}>Store: {conn.shop}</span>
+                      <span style={chip("#fef3cd", "#856404")}>Keys: {activeKeys}/{conn.apiKeys.length}</span>
+                      <span style={chip("#f3e8ff", "#6b21a8")}>OAuth: {activeOAuth}/{conn.oauthClients.length}</span>
+                      <span style={chip("#f6f6f7", "#6d7175")}>Requests: {conn._count.accessLogs}</span>
+                      <span style={chip("#f6f6f7", "#6d7175")}>Created: {new Date(conn.createdAt).toLocaleDateString()}</span>
+                    </div>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -331,3 +388,4 @@ export default function Connections() {
 export const headers: HeadersFunction = (headersArgs) => {
   return boundary.headers(headersArgs);
 };
+

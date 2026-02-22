@@ -41,32 +41,121 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
-// ── Styles ──────────────────────────────────────────────
-const statCardStyle: React.CSSProperties = {
+// ── Shared styles ────────────────────────────────────────
+const card: React.CSSProperties = {
   textAlign: "center",
-  padding: "4px 0",
+  padding: "16px 12px",
 };
 
-const statValueStyle: React.CSSProperties = {
+const statVal: React.CSSProperties = {
   fontSize: "28px",
   fontWeight: 700,
   color: "#202223",
-  lineHeight: "36px",
+  lineHeight: 1.2,
 };
 
-const statLabelStyle: React.CSSProperties = {
+const statLabel: React.CSSProperties = {
   fontSize: "12px",
   color: "#6d7175",
-  marginTop: "2px",
+  marginTop: "4px",
 };
 
-const ctaBoxStyle: React.CSSProperties = {
-  textAlign: "center",
-  padding: "32px 20px",
-  background: "linear-gradient(135deg, #f0fdf4 0%, #e8f5e9 100%)",
-  borderRadius: "12px",
-  border: "1px solid #c8e6c9",
+const baseUrlBox: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: "10px",
+  flexWrap: "wrap",
+  padding: "14px 16px",
+  background: "#f1f8f5",
+  border: "1px solid #c9e8d9",
+  borderRadius: "10px",
 };
+
+const methodBadge: React.CSSProperties = {
+  display: "inline-block",
+  padding: "2px 8px",
+  fontSize: "11px",
+  fontWeight: 700,
+  borderRadius: "4px",
+  backgroundColor: "#e3f1df",
+  color: "#1a7e42",
+  letterSpacing: "0.5px",
+  fontFamily: "monospace",
+};
+
+const scopeBadge: React.CSSProperties = {
+  display: "inline-block",
+  padding: "2px 8px",
+  fontSize: "11px",
+  fontWeight: 500,
+  borderRadius: "10px",
+  backgroundColor: "#e4f5ee",
+  color: "#006e52",
+};
+
+const pathCode: React.CSSProperties = {
+  fontFamily: "monospace",
+  fontSize: "13px",
+  color: "#202223",
+  fontWeight: 500,
+};
+
+const tableWrap: React.CSSProperties = {
+  overflowX: "auto",
+  WebkitOverflowScrolling: "touch",
+};
+
+const th: React.CSSProperties = {
+  padding: "10px 12px",
+  fontSize: "12px",
+  fontWeight: 600,
+  color: "#6d7175",
+  textTransform: "uppercase" as const,
+  letterSpacing: "0.5px",
+  textAlign: "left",
+  borderBottom: "2px solid #e1e3e5",
+  whiteSpace: "nowrap",
+};
+
+const td: React.CSSProperties = {
+  padding: "10px 12px",
+  fontSize: "13px",
+  borderBottom: "1px solid #f1f2f3",
+  verticalAlign: "middle",
+};
+
+const stepNum: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "28px",
+  height: "28px",
+  borderRadius: "50%",
+  backgroundColor: "#008060",
+  color: "#fff",
+  fontWeight: 700,
+  fontSize: "13px",
+  flexShrink: 0,
+};
+
+const stepRow: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: "12px",
+  padding: "12px 0",
+};
+
+// ── Endpoint data ────────────────────────────────────────
+const ENDPOINTS = [
+  { path: "/api/v1/shop", desc: "Shop information", scope: "read:products" },
+  { path: "/api/v1/customers", desc: "List customers", scope: "read:customers" },
+  { path: "/api/v1/customers/:id", desc: "Customer detail", scope: "read:customers" },
+  { path: "/api/v1/orders", desc: "List orders", scope: "read:orders" },
+  { path: "/api/v1/orders/:id", desc: "Order detail", scope: "read:orders" },
+  { path: "/api/v1/products", desc: "List products", scope: "read:products" },
+  { path: "/api/v1/products/:id", desc: "Product detail", scope: "read:products" },
+  { path: "/api/v1/inventory", desc: "Inventory levels", scope: "read:inventory" },
+];
 
 // ── Component ───────────────────────────────────────────
 export default function Dashboard() {
@@ -84,192 +173,197 @@ export default function Dashboard() {
 
   return (
     <s-page heading="OrderSync CRM Dashboard">
-      {/* ── CTA: Generate API Access ─────────────────── */}
-      <s-section>
-        <div style={ctaBoxStyle}>
-          <div style={{ fontSize: "28px", marginBottom: "8px" }}>{"\uD83D\uDD17"}</div>
-          <h2 style={{ margin: "0 0 8px", fontSize: "18px", color: "#202223" }}>
-            Generate API Access
-          </h2>
-          <p style={{ margin: "0 0 16px", color: "#6d7175", fontSize: "14px", maxWidth: "480px", marginInline: "auto" }}>
-            Create API credentials to allow CRMs to read your Shopify store data.
-            Choose between API Key or OAuth2 authentication.
-          </p>
-          <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
-            Generate New Access
-          </s-button>
-        </div>
+
+      {/* ── Getting Started ─────────────────────────────── */}
+      <s-section heading="Getting Started">
+        <s-box padding="base" borderWidth="base" borderRadius="base">
+          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+            <div style={stepRow}>
+              <span style={stepNum}>1</span>
+              <div>
+                <strong style={{ fontSize: "14px" }}>Generate credentials</strong>
+                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
+                  Create an API Key or OAuth2 client to authenticate your CRM.
+                </div>
+              </div>
+            </div>
+            <div style={stepRow}>
+              <span style={stepNum}>2</span>
+              <div>
+                <strong style={{ fontSize: "14px" }}>Copy the Base URL</strong>
+                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
+                  Use the base URL shown below as prefix for all API calls.
+                </div>
+              </div>
+            </div>
+            <div style={stepRow}>
+              <span style={stepNum}>3</span>
+              <div>
+                <strong style={{ fontSize: "14px" }}>Call API endpoints</strong>
+                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
+                  Send GET requests with your credentials to read Shopify data.
+                </div>
+              </div>
+            </div>
+            <div style={stepRow}>
+              <span style={stepNum}>4</span>
+              <div>
+                <strong style={{ fontSize: "14px" }}>Monitor activity</strong>
+                <div style={{ fontSize: "13px", color: "#6d7175", marginTop: "2px" }}>
+                  Check the API Logs to track usage and diagnose errors.
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style={{ marginTop: "16px" }}>
+            <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
+              Generate New Access
+            </s-button>
+          </div>
+        </s-box>
       </s-section>
 
-      {/* ── Stats Overview ────────────────────────────── */}
+      {/* ── Stats ────────────────────────────────────────── */}
       <s-section heading="Overview">
-        <s-stack direction="inline" gap="base">
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={statCardStyle}>
-              <div style={statValueStyle}>{activeConnectionsCount}</div>
-              <div style={statLabelStyle}>Active Connections</div>
-            </div>
-          </s-box>
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={statCardStyle}>
-              <div style={statValueStyle}>{apiKeysCount}</div>
-              <div style={statLabelStyle}>Active API Keys</div>
-            </div>
-          </s-box>
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={statCardStyle}>
-              <div style={statValueStyle}>{oauthClientsCount}</div>
-              <div style={statLabelStyle}>OAuth2 Clients</div>
-            </div>
-          </s-box>
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={statCardStyle}>
-              <div style={statValueStyle}>{totalRequests}</div>
-              <div style={statLabelStyle}>Total API Requests</div>
-            </div>
-          </s-box>
-        </s-stack>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}>
+          {[
+            { value: activeConnectionsCount, label: "Active Connections", color: "#008060" },
+            { value: apiKeysCount, label: "API Keys", color: "#202223" },
+            { value: oauthClientsCount, label: "OAuth2 Clients", color: "#202223" },
+            { value: totalRequests, label: "Total Requests", color: "#202223" },
+          ].map((s) => (
+            <s-box key={s.label} padding="base" borderWidth="base" borderRadius="base" style={{ flex: "1 1 140px", minWidth: "140px" }}>
+              <div style={card}>
+                <div style={{ ...statVal, color: s.color }}>{s.value}</div>
+                <div style={statLabel}>{s.label}</div>
+              </div>
+            </s-box>
+          ))}
+        </div>
       </s-section>
 
       {/* ── Base URL ─────────────────────────────────────── */}
       <s-section heading="API Base URL">
+        <div style={baseUrlBox}>
+          <span style={{ fontSize: "13px", color: "#1a7e42", fontWeight: 600 }}>Base URL</span>
+          <code style={{
+            fontSize: "14px",
+            padding: "6px 14px",
+            background: "#fff",
+            borderRadius: "6px",
+            fontWeight: 600,
+            color: "#202223",
+            wordBreak: "break-all",
+            border: "1px solid #c9e8d9",
+          }}>
+            {appUrl}
+          </code>
+        </div>
+        <div style={{ fontSize: "12px", color: "#6d7175", marginTop: "8px" }}>
+          All endpoints below are relative to this URL. In production this will be your app&apos;s permanent domain.
+        </div>
+      </s-section>
+
+      {/* ── REST Endpoints ───────────────────────────────── */}
+      <s-section heading="REST Endpoints (GET only)">
         <s-box padding="base" borderWidth="base" borderRadius="base">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "13px", color: "#6d7175", fontWeight: 600 }}>Base URL:</span>
-            <code style={{
-              fontSize: "14px",
-              padding: "6px 12px",
-              background: "#f6f6f7",
-              borderRadius: "6px",
-              fontWeight: 600,
-              color: "#202223",
-              wordBreak: "break-all",
-            }}>
-              {appUrl}
-            </code>
-          </div>
-          <div style={{ fontSize: "12px", color: "#6d7175", marginTop: "8px" }}>
-            Use this base URL to call the API endpoints below. In production, this will be your app&apos;s permanent URL.
-          </div>
-        </s-box>
-      </s-section>
-
-      {/* ── Available Endpoints ────────────────────────── */}
-      <s-section heading="API Endpoints">
-        <s-paragraph>
-          Your CRM connects to these read-only REST API endpoints using the generated credentials:
-        </s-paragraph>
-        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
-          <pre style={{ margin: 0, fontSize: "13px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-{`Base URL: ${appUrl}
-
-── REST Endpoints (GET only) ──────────────────────────────
-
-GET ${appUrl}/api/v1/shop
-    → Shop information (scope: read:products)
-
-GET ${appUrl}/api/v1/customers
-    → List customers (scope: read:customers)
-
-GET ${appUrl}/api/v1/customers/:id
-    → Customer detail (scope: read:customers)
-
-GET ${appUrl}/api/v1/orders
-    → List orders (scope: read:orders)
-
-GET ${appUrl}/api/v1/orders/:id
-    → Order detail (scope: read:orders)
-
-GET ${appUrl}/api/v1/products
-    → List products (scope: read:products)
-
-GET ${appUrl}/api/v1/products/:id
-    → Product detail (scope: read:products)
-
-GET ${appUrl}/api/v1/inventory
-    → Inventory levels (scope: read:inventory)
-
-── OAuth2 Endpoints ───────────────────────────────────────
-
-GET  ${appUrl}/api/oauth/authorize
-     → Authorization page
-
-POST ${appUrl}/api/oauth/token
-     → Token exchange / refresh
-
-── Authentication ─────────────────────────────────────────
-
-Header: X-Api-Key: osk_xxxxxxxxxxxx
-   or
-Header: Authorization: Bearer <oauth_token>
-
-── Query Parameters ───────────────────────────────────────
-
-?limit=50          → Items per page (1-250)
-?cursor=xxx        → Pagination cursor
-?query=search_term → Search/filter`}
-          </pre>
-        </s-box>
-      </s-section>
-
-      {/* ── Quick Test (curl) ────────────────────────────── */}
-      <s-section heading="Quick Test">
-        <s-paragraph>
-          Copy this curl command and replace <code>YOUR_API_KEY</code> with a generated key:
-        </s-paragraph>
-        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
-          <pre style={{ margin: 0, fontSize: "13px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-{`curl -H "X-Api-Key: YOUR_API_KEY" ${appUrl}/api/v1/shop`}
-          </pre>
-        </s-box>
-      </s-section>
-
-      {/* ── Recent API Activity ───────────────────────── */}
-      <s-section heading="Recent API Activity">
-        {recentLogs.length === 0 ? (
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <div style={{ textAlign: "center", padding: "16px" }}>
-              <p style={{ margin: 0, color: "#6d7175", fontSize: "14px" }}>
-                No API activity yet. Generate API access and connect a CRM to get started.
-              </p>
-            </div>
-          </s-box>
-        ) : (
-          <s-box padding="base" borderWidth="base" borderRadius="base">
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+          <div style={tableWrap}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
-                <tr style={{ textAlign: "left", borderBottom: "1px solid #e1e3e5" }}>
-                  <th style={{ padding: "8px" }}>Time</th>
-                  <th style={{ padding: "8px" }}>CRM</th>
-                  <th style={{ padding: "8px" }}>Endpoint</th>
-                  <th style={{ padding: "8px" }}>Status</th>
-                  <th style={{ padding: "8px" }}>Duration</th>
+                <tr>
+                  <th style={th}>Method</th>
+                  <th style={th}>Path</th>
+                  <th style={th}>Description</th>
+                  <th style={th}>Scope</th>
                 </tr>
               </thead>
               <tbody>
-                {recentLogs.map((log: any) => (
-                  <tr key={log.id} style={{ borderBottom: "1px solid #f1f2f3" }}>
-                    <td style={{ padding: "8px" }}>
-                      {new Date(log.createdAt).toLocaleString()}
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      {log.connection?.name || "Unknown"}
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      <code>{log.method} {log.endpoint}</code>
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      <s-badge tone={log.status < 400 ? "success" : "critical"}>
-                        {log.status}
-                      </s-badge>
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      {log.duration ? `${log.duration}ms` : "-"}
-                    </td>
+                {ENDPOINTS.map((ep) => (
+                  <tr key={ep.path}>
+                    <td style={td}><span style={methodBadge}>GET</span></td>
+                    <td style={td}><code style={pathCode}>{ep.path}</code></td>
+                    <td style={td}>{ep.desc}</td>
+                    <td style={td}><span style={scopeBadge}>{ep.scope}</span></td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        </s-box>
+      </s-section>
+
+      {/* ── Quick Test ───────────────────────────────────── */}
+      <s-section heading="Quick Test">
+        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
+          <div style={{ fontSize: "13px", color: "#6d7175", marginBottom: "8px" }}>
+            Replace <code>YOUR_API_KEY</code> with a generated key:
+          </div>
+          <code style={{
+            display: "block",
+            padding: "12px 14px",
+            background: "#1e1e1e",
+            color: "#d4d4d4",
+            borderRadius: "8px",
+            fontSize: "13px",
+            fontFamily: "monospace",
+            wordBreak: "break-all",
+            lineHeight: 1.6,
+          }}>
+            <span style={{ color: "#9cdcfe" }}>curl</span>{" "}
+            <span style={{ color: "#ce9178" }}>-H &quot;X-Api-Key: YOUR_API_KEY&quot;</span>{" "}
+            <span style={{ color: "#d4d4d4" }}>{appUrl}/api/v1/shop</span>
+          </code>
+        </s-box>
+      </s-section>
+
+      {/* ── Recent Activity ──────────────────────────────── */}
+      <s-section heading="Recent API Activity">
+        {recentLogs.length === 0 ? (
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={{ textAlign: "center", padding: "24px 16px" }}>
+              <div style={{ fontSize: "14px", color: "#6d7175", marginBottom: "12px" }}>
+                No API activity yet. Generate credentials and connect a CRM to see requests here.
+              </div>
+              <s-button variant="tertiary" onClick={() => navigate("/app/connections/new")}>
+                Generate API Access
+              </s-button>
+            </div>
+          </s-box>
+        ) : (
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={tableWrap}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    <th style={th}>Time</th>
+                    <th style={th}>Connection</th>
+                    <th style={th}>Endpoint</th>
+                    <th style={th}>Status</th>
+                    <th style={th}>Duration</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentLogs.map((log: any) => (
+                    <tr key={log.id}>
+                      <td style={{ ...td, whiteSpace: "nowrap" }}>
+                        {new Date(log.createdAt).toLocaleString()}
+                      </td>
+                      <td style={td}>{log.connection?.name || "—"}</td>
+                      <td style={td}>
+                        <span style={methodBadge}>{log.method}</span>{" "}
+                        <code style={{ fontSize: "12px" }}>{log.endpoint}</code>
+                      </td>
+                      <td style={td}>
+                        <s-badge tone={log.status < 400 ? "success" : "critical"}>
+                          {log.status}
+                        </s-badge>
+                      </td>
+                      <td style={td}>{log.duration ? `${log.duration}ms` : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </s-box>
         )}
         {recentLogs.length > 0 && (
@@ -281,8 +375,8 @@ Header: Authorization: Bearer <oauth_token>
         )}
       </s-section>
 
-      {/* ── Sidebar: Quick Start ──────────────────────── */}
-      <s-section slot="aside" heading="Quick Start">
+      {/* ── Sidebar: Quick Links ─────────────────────────── */}
+      <s-section slot="aside" heading="Quick Links">
         <s-unordered-list>
           <s-list-item>
             <s-link href="/app/connections/new">Generate API Access</s-link>
@@ -291,7 +385,10 @@ Header: Authorization: Bearer <oauth_token>
             <s-link href="/app/connections">Manage Connections</s-link>
           </s-list-item>
           <s-list-item>
-            <s-link href="/app/logs">View API Logs</s-link>
+            <s-link href="/app/docs">API Documentation</s-link>
+          </s-list-item>
+          <s-list-item>
+            <s-link href="/app/logs">API Logs</s-link>
           </s-list-item>
           <s-list-item>
             <s-link href="/app/settings">Settings</s-link>
@@ -299,21 +396,26 @@ Header: Authorization: Bearer <oauth_token>
         </s-unordered-list>
       </s-section>
 
-      {/* ── Sidebar: Auth Methods ─────────────────────── */}
-      <s-section slot="aside" heading="Authentication Methods">
+      {/* ── Sidebar: Auth Methods ─────────────────────────── */}
+      <s-section slot="aside" heading="Authentication">
         <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
-          <div style={{ fontSize: "12px", lineHeight: "18px" }}>
-            <div style={{ marginBottom: "10px" }}>
+          <div style={{ fontSize: "12px", lineHeight: "20px" }}>
+            <div style={{ marginBottom: "12px" }}>
               <strong>API Key</strong>
               <div style={{ color: "#6d7175", marginTop: "2px" }}>
-                Send via <code>X-Api-Key</code> header. Simple and fast for server integrations.
+                Header: <code>X-Api-Key: osk_xxx</code><br />
+                Simple, fast, best for server integrations.
               </div>
             </div>
             <div>
               <strong>OAuth2</strong>
               <div style={{ color: "#6d7175", marginTop: "2px" }}>
-                Uses <code>Authorization: Bearer</code> tokens with auto-refresh. Best for CRM platforms.
+                Header: <code>Authorization: Bearer &lt;token&gt;</code><br />
+                Token refresh support for CRM platforms.
               </div>
+            </div>
+            <div style={{ marginTop: "12px" }}>
+              <s-link href="/app/docs">Full documentation →</s-link>
             </div>
           </div>
         </s-box>

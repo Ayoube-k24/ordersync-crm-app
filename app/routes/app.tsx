@@ -20,6 +20,7 @@ export default function App() {
       <s-app-nav>
         <s-link href="/app">Dashboard</s-link>
         <s-link href="/app/connections">Connections</s-link>
+        <s-link href="/app/docs">API Docs</s-link>
         <s-link href="/app/logs">API Logs</s-link>
         <s-link href="/app/settings">Settings</s-link>
       </s-app-nav>
