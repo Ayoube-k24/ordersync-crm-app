@@ -1,340 +1,322 @@
-import { useEffect } from "react";
-import type {
-  ActionFunctionArgs,
-  HeadersFunction,
-  LoaderFunctionArgs,
-} from "react-router";
-import { useFetcher } from "react-router";
-import { useAppBridge } from "@shopify/app-bridge-react";
+import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
+import { useLoaderData, useNavigate } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import db from "../db.server";
 
+// ── Loader ──────────────────────────────────────────────
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   await authenticate.admin(request);
 
-  return null;
-};
+  const appUrl = (process.env.SHOPIFY_APP_URL || new URL(request.url).origin).replace(/\/$/, "");
 
-export const action = async ({ request }: ActionFunctionArgs) => {
-  const { admin } = await authenticate.admin(request);
-  const color = ["Red", "Orange", "Yellow", "Green"][
-    Math.floor(Math.random() * 4)
-  ];
-  const response = await admin.graphql(
-    `#graphql
-      mutation populateProduct($product: ProductCreateInput!) {
-        productCreate(product: $product) {
-          product {
-            id
-            title
-            handle
-            status
-            variants(first: 10) {
-              edges {
-                node {
-                  id
-                  price
-                  barcode
-                  createdAt
-                }
-              }
-            }
-            demoInfo: metafield(namespace: "$app", key: "demo_info") {
-              jsonValue
-            }
-          }
-        }
-      }`,
-    {
-      variables: {
-        product: {
-          title: `${color} Snowboard`,
-          metafields: [
-            {
-              namespace: "$app",
-              key: "demo_info",
-              value: "Created by React Router Template",
-            },
-          ],
-        },
-      },
-    },
-  );
-  const responseJson = await response.json();
-
-  const product = responseJson.data!.productCreate!.product!;
-  const variantId = product.variants.edges[0]!.node!.id!;
-
-  const variantResponse = await admin.graphql(
-    `#graphql
-    mutation shopifyReactRouterTemplateUpdateVariant($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
-      productVariantsBulkUpdate(productId: $productId, variants: $variants) {
-        productVariants {
-          id
-          price
-          barcode
-          createdAt
-        }
-      }
-    }`,
-    {
-      variables: {
-        productId: product.id,
-        variants: [{ id: variantId, price: "100.00" }],
-      },
-    },
-  );
-
-  const variantResponseJson = await variantResponse.json();
-
-  const metaobjectResponse = await admin.graphql(
-    `#graphql
-    mutation shopifyReactRouterTemplateUpsertMetaobject($handle: MetaobjectHandleInput!, $metaobject: MetaobjectUpsertInput!) {
-      metaobjectUpsert(handle: $handle, metaobject: $metaobject) {
-        metaobject {
-          id
-          handle
-          title: field(key: "title") {
-            jsonValue
-          }
-          description: field(key: "description") {
-            jsonValue
-          }
-        }
-        userErrors {
-          field
-          message
-        }
-      }
-    }`,
-    {
-      variables: {
-        handle: {
-          type: "$app:example",
-          handle: "demo-entry",
-        },
-        metaobject: {
-          fields: [
-            { key: "title", value: "Demo Entry" },
-            {
-              key: "description",
-              value:
-                "This metaobject was created by the Shopify app template to demonstrate the metaobject API.",
-            },
-          ],
-        },
-      },
-    },
-  );
-
-  const metaobjectResponseJson = await metaobjectResponse.json();
+  const [
+    connectionsCount,
+    activeConnectionsCount,
+    apiKeysCount,
+    oauthClientsCount,
+    totalRequests,
+    recentLogs,
+  ] = await Promise.all([
+    db.crmConnection.count(),
+    db.crmConnection.count({ where: { status: "active" } }),
+    db.apiKey.count({ where: { isActive: true } }),
+    db.oAuthClient.count({ where: { isActive: true } }),
+    db.accessLog.count(),
+    db.accessLog.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      include: { connection: true },
+    }),
+  ]);
 
   return {
-    product: responseJson!.data!.productCreate!.product,
-    variant:
-      variantResponseJson!.data!.productVariantsBulkUpdate!.productVariants,
-    metaobject:
-      metaobjectResponseJson!.data!.metaobjectUpsert!.metaobject,
+    appUrl,
+    connectionsCount,
+    activeConnectionsCount,
+    apiKeysCount,
+    oauthClientsCount,
+    totalRequests,
+    recentLogs,
   };
 };
 
-export default function Index() {
-  const fetcher = useFetcher<typeof action>();
+// ── Styles ──────────────────────────────────────────────
+const statCardStyle: React.CSSProperties = {
+  textAlign: "center",
+  padding: "4px 0",
+};
 
-  const shopify = useAppBridge();
-  const isLoading =
-    ["loading", "submitting"].includes(fetcher.state) &&
-    fetcher.formMethod === "POST";
+const statValueStyle: React.CSSProperties = {
+  fontSize: "28px",
+  fontWeight: 700,
+  color: "#202223",
+  lineHeight: "36px",
+};
 
-  useEffect(() => {
-    if (fetcher.data?.product?.id) {
-      shopify.toast.show("Product created");
-    }
-  }, [fetcher.data?.product?.id, shopify]);
+const statLabelStyle: React.CSSProperties = {
+  fontSize: "12px",
+  color: "#6d7175",
+  marginTop: "2px",
+};
 
-  const generateProduct = () => fetcher.submit({}, { method: "POST" });
+const ctaBoxStyle: React.CSSProperties = {
+  textAlign: "center",
+  padding: "32px 20px",
+  background: "linear-gradient(135deg, #f0fdf4 0%, #e8f5e9 100%)",
+  borderRadius: "12px",
+  border: "1px solid #c8e6c9",
+};
+
+// ── Component ───────────────────────────────────────────
+export default function Dashboard() {
+  const {
+    appUrl,
+    connectionsCount,
+    activeConnectionsCount,
+    apiKeysCount,
+    oauthClientsCount,
+    totalRequests,
+    recentLogs,
+  } = useLoaderData<typeof loader>();
+
+  const navigate = useNavigate();
 
   return (
-    <s-page heading="Shopify app template">
-      <s-button slot="primary-action" onClick={generateProduct}>
-        Generate a product
-      </s-button>
-
-      <s-section heading="Congrats on creating a new Shopify app 🎉">
-        <s-paragraph>
-          This embedded app template uses{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/tools/app-bridge"
-            target="_blank"
-          >
-            App Bridge
-          </s-link>{" "}
-          interface examples like an{" "}
-          <s-link href="/app/additional">additional page in the app nav</s-link>
-          , as well as an{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            Admin GraphQL
-          </s-link>{" "}
-          mutation demo, to provide a starting point for app development.
-        </s-paragraph>
-      </s-section>
-      <s-section heading="Get started with products">
-        <s-paragraph>
-          Generate a product with GraphQL and get the JSON output for that
-          product. Learn more about the{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql/latest/mutations/productCreate"
-            target="_blank"
-          >
-            productCreate
-          </s-link>{" "}
-          mutation in our API references. Includes a product{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/build/custom-data/metafields"
-            target="_blank"
-          >
-            metafield
-          </s-link>{" "}
-          and{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/build/custom-data/metaobjects"
-            target="_blank"
-          >
-            metaobject
-          </s-link>
-          .
-        </s-paragraph>
-        <s-stack direction="inline" gap="base">
-          <s-button
-            onClick={generateProduct}
-            {...(isLoading ? { loading: true } : {})}
-          >
-            Generate a product
+    <s-page heading="OrderSync CRM Dashboard">
+      {/* ── CTA: Generate API Access ─────────────────── */}
+      <s-section>
+        <div style={ctaBoxStyle}>
+          <div style={{ fontSize: "28px", marginBottom: "8px" }}>{"\uD83D\uDD17"}</div>
+          <h2 style={{ margin: "0 0 8px", fontSize: "18px", color: "#202223" }}>
+            Generate API Access
+          </h2>
+          <p style={{ margin: "0 0 16px", color: "#6d7175", fontSize: "14px", maxWidth: "480px", marginInline: "auto" }}>
+            Create API credentials to allow CRMs to read your Shopify store data.
+            Choose between API Key or OAuth2 authentication.
+          </p>
+          <s-button variant="primary" onClick={() => navigate("/app/connections/new")}>
+            Generate New Access
           </s-button>
-          {fetcher.data?.product && (
-            <s-button
-              onClick={() => {
-                shopify.intents.invoke?.("edit:shopify/Product", {
-                  value: fetcher.data?.product?.id,
-                });
-              }}
-              target="_blank"
-              variant="tertiary"
-            >
-              Edit product
-            </s-button>
-          )}
+        </div>
+      </s-section>
+
+      {/* ── Stats Overview ────────────────────────────── */}
+      <s-section heading="Overview">
+        <s-stack direction="inline" gap="base">
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={statCardStyle}>
+              <div style={statValueStyle}>{activeConnectionsCount}</div>
+              <div style={statLabelStyle}>Active Connections</div>
+            </div>
+          </s-box>
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={statCardStyle}>
+              <div style={statValueStyle}>{apiKeysCount}</div>
+              <div style={statLabelStyle}>Active API Keys</div>
+            </div>
+          </s-box>
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={statCardStyle}>
+              <div style={statValueStyle}>{oauthClientsCount}</div>
+              <div style={statLabelStyle}>OAuth2 Clients</div>
+            </div>
+          </s-box>
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={statCardStyle}>
+              <div style={statValueStyle}>{totalRequests}</div>
+              <div style={statLabelStyle}>Total API Requests</div>
+            </div>
+          </s-box>
         </s-stack>
-        {fetcher.data?.product && (
-          <s-section heading="productCreate mutation">
-            <s-stack direction="block" gap="base">
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>{JSON.stringify(fetcher.data.product, null, 2)}</code>
-                </pre>
-              </s-box>
+      </s-section>
 
-              <s-heading>productVariantsBulkUpdate mutation</s-heading>
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>{JSON.stringify(fetcher.data.variant, null, 2)}</code>
-                </pre>
-              </s-box>
+      {/* ── Base URL ─────────────────────────────────────── */}
+      <s-section heading="API Base URL">
+        <s-box padding="base" borderWidth="base" borderRadius="base">
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "13px", color: "#6d7175", fontWeight: 600 }}>Base URL:</span>
+            <code style={{
+              fontSize: "14px",
+              padding: "6px 12px",
+              background: "#f6f6f7",
+              borderRadius: "6px",
+              fontWeight: 600,
+              color: "#202223",
+              wordBreak: "break-all",
+            }}>
+              {appUrl}
+            </code>
+          </div>
+          <div style={{ fontSize: "12px", color: "#6d7175", marginTop: "8px" }}>
+            Use this base URL to call the API endpoints below. In production, this will be your app&apos;s permanent URL.
+          </div>
+        </s-box>
+      </s-section>
 
-              <s-heading>metaobjectUpsert mutation</s-heading>
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>
-                    {JSON.stringify(fetcher.data.metaobject, null, 2)}
-                  </code>
-                </pre>
-              </s-box>
-            </s-stack>
-          </s-section>
+      {/* ── Available Endpoints ────────────────────────── */}
+      <s-section heading="API Endpoints">
+        <s-paragraph>
+          Your CRM connects to these read-only REST API endpoints using the generated credentials:
+        </s-paragraph>
+        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
+          <pre style={{ margin: 0, fontSize: "13px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+{`Base URL: ${appUrl}
+
+── REST Endpoints (GET only) ──────────────────────────────
+
+GET ${appUrl}/api/v1/shop
+    → Shop information (scope: read:products)
+
+GET ${appUrl}/api/v1/customers
+    → List customers (scope: read:customers)
+
+GET ${appUrl}/api/v1/customers/:id
+    → Customer detail (scope: read:customers)
+
+GET ${appUrl}/api/v1/orders
+    → List orders (scope: read:orders)
+
+GET ${appUrl}/api/v1/orders/:id
+    → Order detail (scope: read:orders)
+
+GET ${appUrl}/api/v1/products
+    → List products (scope: read:products)
+
+GET ${appUrl}/api/v1/products/:id
+    → Product detail (scope: read:products)
+
+GET ${appUrl}/api/v1/inventory
+    → Inventory levels (scope: read:inventory)
+
+── OAuth2 Endpoints ───────────────────────────────────────
+
+GET  ${appUrl}/api/oauth/authorize
+     → Authorization page
+
+POST ${appUrl}/api/oauth/token
+     → Token exchange / refresh
+
+── Authentication ─────────────────────────────────────────
+
+Header: X-Api-Key: osk_xxxxxxxxxxxx
+   or
+Header: Authorization: Bearer <oauth_token>
+
+── Query Parameters ───────────────────────────────────────
+
+?limit=50          → Items per page (1-250)
+?cursor=xxx        → Pagination cursor
+?query=search_term → Search/filter`}
+          </pre>
+        </s-box>
+      </s-section>
+
+      {/* ── Quick Test (curl) ────────────────────────────── */}
+      <s-section heading="Quick Test">
+        <s-paragraph>
+          Copy this curl command and replace <code>YOUR_API_KEY</code> with a generated key:
+        </s-paragraph>
+        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
+          <pre style={{ margin: 0, fontSize: "13px", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+{`curl -H "X-Api-Key: YOUR_API_KEY" ${appUrl}/api/v1/shop`}
+          </pre>
+        </s-box>
+      </s-section>
+
+      {/* ── Recent API Activity ───────────────────────── */}
+      <s-section heading="Recent API Activity">
+        {recentLogs.length === 0 ? (
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <div style={{ textAlign: "center", padding: "16px" }}>
+              <p style={{ margin: 0, color: "#6d7175", fontSize: "14px" }}>
+                No API activity yet. Generate API access and connect a CRM to get started.
+              </p>
+            </div>
+          </s-box>
+        ) : (
+          <s-box padding="base" borderWidth="base" borderRadius="base">
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "13px" }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid #e1e3e5" }}>
+                  <th style={{ padding: "8px" }}>Time</th>
+                  <th style={{ padding: "8px" }}>CRM</th>
+                  <th style={{ padding: "8px" }}>Endpoint</th>
+                  <th style={{ padding: "8px" }}>Status</th>
+                  <th style={{ padding: "8px" }}>Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentLogs.map((log: any) => (
+                  <tr key={log.id} style={{ borderBottom: "1px solid #f1f2f3" }}>
+                    <td style={{ padding: "8px" }}>
+                      {new Date(log.createdAt).toLocaleString()}
+                    </td>
+                    <td style={{ padding: "8px" }}>
+                      {log.connection?.name || "Unknown"}
+                    </td>
+                    <td style={{ padding: "8px" }}>
+                      <code>{log.method} {log.endpoint}</code>
+                    </td>
+                    <td style={{ padding: "8px" }}>
+                      <s-badge tone={log.status < 400 ? "success" : "critical"}>
+                        {log.status}
+                      </s-badge>
+                    </td>
+                    <td style={{ padding: "8px" }}>
+                      {log.duration ? `${log.duration}ms` : "-"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </s-box>
+        )}
+        {recentLogs.length > 0 && (
+          <div style={{ marginTop: "8px" }}>
+            <s-button variant="tertiary" onClick={() => navigate("/app/logs")}>
+              View All Logs
+            </s-button>
+          </div>
         )}
       </s-section>
 
-      <s-section slot="aside" heading="App template specs">
-        <s-paragraph>
-          <s-text>Framework: </s-text>
-          <s-link href="https://reactrouter.com/" target="_blank">
-            React Router
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Interface: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/app-home/using-polaris-components"
-            target="_blank"
-          >
-            Polaris web components
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>API: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            GraphQL
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Custom data: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/apps/build/custom-data"
-            target="_blank"
-          >
-            Metafields &amp; metaobjects
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Database: </s-text>
-          <s-link href="https://www.prisma.io/" target="_blank">
-            Prisma
-          </s-link>
-        </s-paragraph>
-      </s-section>
-
-      <s-section slot="aside" heading="Next steps">
+      {/* ── Sidebar: Quick Start ──────────────────────── */}
+      <s-section slot="aside" heading="Quick Start">
         <s-unordered-list>
           <s-list-item>
-            Build an{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/getting-started/build-app-example"
-              target="_blank"
-            >
-              example app
-            </s-link>
+            <s-link href="/app/connections/new">Generate API Access</s-link>
           </s-list-item>
           <s-list-item>
-            Explore Shopify&apos;s API with{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/tools/graphiql-admin-api"
-              target="_blank"
-            >
-              GraphiQL
-            </s-link>
+            <s-link href="/app/connections">Manage Connections</s-link>
+          </s-list-item>
+          <s-list-item>
+            <s-link href="/app/logs">View API Logs</s-link>
+          </s-list-item>
+          <s-list-item>
+            <s-link href="/app/settings">Settings</s-link>
           </s-list-item>
         </s-unordered-list>
+      </s-section>
+
+      {/* ── Sidebar: Auth Methods ─────────────────────── */}
+      <s-section slot="aside" heading="Authentication Methods">
+        <s-box padding="base" borderWidth="base" borderRadius="base" background="subdued">
+          <div style={{ fontSize: "12px", lineHeight: "18px" }}>
+            <div style={{ marginBottom: "10px" }}>
+              <strong>API Key</strong>
+              <div style={{ color: "#6d7175", marginTop: "2px" }}>
+                Send via <code>X-Api-Key</code> header. Simple and fast for server integrations.
+              </div>
+            </div>
+            <div>
+              <strong>OAuth2</strong>
+              <div style={{ color: "#6d7175", marginTop: "2px" }}>
+                Uses <code>Authorization: Bearer</code> tokens with auto-refresh. Best for CRM platforms.
+              </div>
+            </div>
+          </div>
+        </s-box>
       </s-section>
     </s-page>
   );

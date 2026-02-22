@@ -32,3 +32,84 @@ model Session {
   refreshToken        String?
   refreshTokenExpires DateTime?
 }
+
+// ──────────────────────────────────────────────
+// OrderSync CRM Models
+// ──────────────────────────────────────────────
+
+model CrmConnection {
+  id        String   @id @default(uuid())
+  name      String          // Display name (e.g. "HubSpot Production")
+  type      String          // CRM type: "generic", "hubspot", "salesforce", "zoho", etc.
+  shop      String          // Shopify shop domain
+  status    String   @default("active") // "active" | "inactive" | "revoked"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  apiKeys      ApiKey[]
+  oauthClients OAuthClient[]
+  accessLogs   AccessLog[]
+}
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  keyHash     String    @unique   // bcrypt hash of the API key
+  keyPrefix   String              // First 8 chars for identification (e.g. "osk_a1b2...")
+  shop        String              // Shopify shop domain
+  scopes      String    @default("read:customers,read:orders,read:products,read:inventory")
+  label       String?             // Optional label (e.g. "Production Key")
+  expiresAt   DateTime?           // Null = never expires
+  lastUsedAt  DateTime?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  connectionId String
+  connection   CrmConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  accessLogs AccessLog[]
+}
+
+model OAuthClient {
+  id           String   @id @default(uuid())
+  clientId     String   @unique   // Public client identifier
+  clientSecret String             // Hashed secret
+  redirectUri  String             // Callback URL for OAuth flow
+  shop         String             // Shopify shop domain
+  scopes       String   @default("read:customers,read:orders,read:products,read:inventory")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  connectionId String
+  connection   CrmConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  tokens OAuthToken[]
+}
+
+model OAuthToken {
+  id           String   @id @default(uuid())
+  accessToken  String   @unique  // JWT access token (or hash)
+  refreshToken String   @unique  // Opaque refresh token
+  scopes       String            // Granted scopes
+  expiresAt    DateTime          // Access token expiration
+  createdAt    DateTime @default(now())
+
+  clientId String
+  client   OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+}
+
+model AccessLog {
+  id        String   @id @default(uuid())
+  endpoint  String            // e.g. "/api/v1/customers"
+  method    String            // "GET"
+  status    Int               // HTTP status code
+  ip        String?           // Client IP
+  userAgent String?           // Client user agent
+  duration  Int?              // Response time in ms
+  createdAt DateTime @default(now())
+
+  connectionId String?
+  connection   CrmConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+
+  apiKeyId String?
+  apiKey   ApiKey? @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+}
