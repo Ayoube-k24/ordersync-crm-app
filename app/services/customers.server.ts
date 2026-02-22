@@ -1,4 +1,5 @@
 import { getShopSession } from "../lib/api-auth.server";
+import { apiVersion } from "../shopify.server";
 
 const CUSTOMERS_QUERY = `#graphql
   query getCustomers($first: Int!, $after: String, $query: String) {
@@ -17,8 +18,11 @@ const CUSTOMERS_QUERY = `#graphql
           tags
           createdAt
           updatedAt
-          ordersCount
-          totalSpent
+          numberOfOrders
+          amountSpent {
+            amount
+            currencyCode
+          }
           defaultAddress {
             id
             address1
@@ -27,7 +31,7 @@ const CUSTOMERS_QUERY = `#graphql
             province
             provinceCode
             country
-            countryCodeV2
+            countryCode
             zip
             phone
             company
@@ -40,7 +44,7 @@ const CUSTOMERS_QUERY = `#graphql
             province
             provinceCode
             country
-            countryCodeV2
+            countryCode
             zip
             phone
             company
@@ -73,8 +77,11 @@ const CUSTOMER_BY_ID_QUERY = `#graphql
       tags
       createdAt
       updatedAt
-      ordersCount
-      totalSpent
+      numberOfOrders
+      amountSpent {
+        amount
+        currencyCode
+      }
       defaultAddress {
         id
         address1
@@ -83,7 +90,7 @@ const CUSTOMER_BY_ID_QUERY = `#graphql
         province
         provinceCode
         country
-        countryCodeV2
+        countryCode
         zip
         phone
         company
@@ -96,7 +103,7 @@ const CUSTOMER_BY_ID_QUERY = `#graphql
         province
         provinceCode
         country
-        countryCodeV2
+        countryCode
         zip
         phone
         company
@@ -129,6 +136,20 @@ interface FetchParams {
   query?: string;
 }
 
+/**
+ * Flatten customer node: convert amountSpent object to simple totalSpent string,
+ * and numberOfOrders to ordersCount for backward compatibility.
+ */
+function flattenCustomer(node: any) {
+  const { amountSpent, numberOfOrders, ...rest } = node;
+  return {
+    ...rest,
+    ordersCount: numberOfOrders ?? 0,
+    totalSpent: amountSpent ? `${amountSpent.amount} ${amountSpent.currencyCode}` : "0.00",
+    amountSpent: amountSpent ?? null,
+  };
+}
+
 export async function fetchCustomers({ shop, limit = 50, cursor, query }: FetchParams) {
   const session = await getShopSession(shop);
   const shopDomain = session.shop;
@@ -137,7 +158,7 @@ export async function fetchCustomers({ shop, limit = 50, cursor, query }: FetchP
   const first = Math.min(Math.max(limit, 1), 250);
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
@@ -160,7 +181,7 @@ export async function fetchCustomers({ shop, limit = 50, cursor, query }: FetchP
   const { edges, pageInfo } = json.data.customers;
 
   return {
-    data: edges.map((edge: any) => edge.node),
+    data: edges.map((edge: any) => flattenCustomer(edge.node)),
     pagination: {
       hasNextPage: pageInfo.hasNextPage,
       hasPreviousPage: pageInfo.hasPreviousPage,
@@ -180,7 +201,7 @@ export async function fetchCustomerById({ shop, id }: { shop: string; id: string
   const gid = id.startsWith("gid://") ? id : `gid://shopify/Customer/${id}`;
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
@@ -204,5 +225,5 @@ export async function fetchCustomerById({ shop, id }: { shop: string; id: string
     return null;
   }
 
-  return { data: json.data.customer };
+  return { data: flattenCustomer(json.data.customer) };
 }

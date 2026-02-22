@@ -238,6 +238,61 @@ export function errorResponse(error: string, message: string, status: number) {
   );
 }
 
+/**
+ * Handle errors thrown during API route execution.
+ * - Re-throws Response errors (auth, scope, etc.) as-is.
+ * - Wraps unexpected errors with a safe message (no leaked internals).
+ * - Logs the real error server-side for debugging.
+ */
+export function handleApiError(error: unknown, endpoint: string): Response {
+  // Auth / scope / method errors are already proper Response objects
+  if (error instanceof Response) {
+    throw error;
+  }
+
+  const message = error instanceof Error ? error.message : String(error);
+
+  // Log full error server-side for debugging
+  console.error(`[OrderSync API] ${endpoint} error:`, message);
+
+  // Check if this is a Shopify GraphQL error (field doesn't exist, etc.)
+  const isGraphqlError =
+    message.includes("doesn't exist on type") ||
+    message.includes("Field '") ||
+    message.includes("Parse error") ||
+    message.includes("Variable $");
+
+  if (isGraphqlError) {
+    return errorResponse(
+      "Service Error",
+      "The upstream data provider returned an unexpected schema error. Please contact support.",
+      502
+    );
+  }
+
+  // Check if it's a network / timeout issue reaching Shopify
+  const isNetworkError =
+    message.includes("ETIMEDOUT") ||
+    message.includes("ECONNREFUSED") ||
+    message.includes("fetch failed") ||
+    message.includes("network");
+
+  if (isNetworkError) {
+    return errorResponse(
+      "Service Unavailable",
+      "Unable to reach the data provider. Please try again later.",
+      503
+    );
+  }
+
+  // Generic server error – do NOT leak the raw message
+  return errorResponse(
+    "Internal Server Error",
+    "An unexpected error occurred while processing the request.",
+    500
+  );
+}
+
 // ── Helpers ──────────────────────────────────────────────
 
 function getClientIp(request: Request): string | null {

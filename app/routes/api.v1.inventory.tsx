@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { authenticateApiRequest, requireScope, jsonResponse, errorResponse } from "../lib/api-auth.server";
+import { authenticateApiRequest, requireScope, jsonResponse, handleApiError } from "../lib/api-auth.server";
 import { fetchInventoryLevels } from "../services/inventory.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -19,7 +19,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
     return jsonResponse(result);
   } catch (error) {
-    if (error instanceof Response) throw error;
-    return errorResponse("Internal Server Error", (error as Error).message, 500);
+    return handleApiError(error, "/api/v1/inventory");
   }
 };

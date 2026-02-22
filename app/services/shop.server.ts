@@ -1,4 +1,5 @@
 import { getShopSession } from "../lib/api-auth.server";
+import { apiVersion } from "../shopify.server";
 
 const SHOP_QUERY = `#graphql
   query getShop {
@@ -26,7 +27,7 @@ const SHOP_QUERY = `#graphql
         province
         provinceCode
         country
-        countryCodeV2
+        countryCode
         zip
         phone
         company
@@ -50,7 +51,7 @@ export async function fetchShopInfo({ shop }: { shop: string }) {
   const accessToken = session.accessToken;
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {

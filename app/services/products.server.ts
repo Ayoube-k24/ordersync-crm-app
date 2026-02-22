@@ -1,4 +1,5 @@
 import { getShopSession } from "../lib/api-auth.server";
+import { apiVersion } from "../shopify.server";
 
 const PRODUCTS_QUERY = `#graphql
   query getProducts($first: Int!, $after: String, $query: String) {
@@ -20,7 +21,7 @@ const PRODUCTS_QUERY = `#graphql
           onlineStoreUrl
           totalInventory
           tracksInventory
-          priceRangeV2 {
+          priceRange {
             minVariantPrice {
               amount
               currencyCode
@@ -51,8 +52,6 @@ const PRODUCTS_QUERY = `#graphql
                 compareAtPrice
                 barcode
                 inventoryQuantity
-                weight
-                weightUnit
                 availableForSale
                 createdAt
                 updatedAt
@@ -64,6 +63,14 @@ const PRODUCTS_QUERY = `#graphql
                   id
                   url
                   altText
+                }
+                inventoryItem {
+                  measurement {
+                    weight {
+                      unit
+                      value
+                    }
+                  }
                 }
               }
             }
@@ -114,7 +121,7 @@ const PRODUCT_BY_ID_QUERY = `#graphql
       onlineStoreUrl
       totalInventory
       tracksInventory
-      priceRangeV2 {
+      priceRange {
         minVariantPrice {
           amount
           currencyCode
@@ -145,8 +152,6 @@ const PRODUCT_BY_ID_QUERY = `#graphql
             compareAtPrice
             barcode
             inventoryQuantity
-            weight
-            weightUnit
             availableForSale
             createdAt
             updatedAt
@@ -158,6 +163,14 @@ const PRODUCT_BY_ID_QUERY = `#graphql
               id
               url
               altText
+            }
+            inventoryItem {
+              measurement {
+                weight {
+                  unit
+                  value
+                }
+              }
             }
           }
         }
@@ -192,6 +205,19 @@ interface FetchParams {
   query?: string;
 }
 
+/**
+ * Flatten a variant node: extract weight from inventoryItem.measurement
+ */
+function flattenVariant(node: any) {
+  const { inventoryItem, ...rest } = node;
+  const measurement = inventoryItem?.measurement?.weight;
+  return {
+    ...rest,
+    weight: measurement?.value ?? null,
+    weightUnit: measurement?.unit ?? null,
+  };
+}
+
 export async function fetchProducts({ shop, limit = 50, cursor, query }: FetchParams) {
   const session = await getShopSession(shop);
   const shopDomain = session.shop;
@@ -200,7 +226,7 @@ export async function fetchProducts({ shop, limit = 50, cursor, query }: FetchPa
   const first = Math.min(Math.max(limit, 1), 250);
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
@@ -226,7 +252,7 @@ export async function fetchProducts({ shop, limit = 50, cursor, query }: FetchPa
     data: edges.map((edge: any) => ({
       ...edge.node,
       images: edge.node.images.edges.map((e: any) => e.node),
-      variants: edge.node.variants.edges.map((e: any) => e.node),
+      variants: edge.node.variants.edges.map((e: any) => flattenVariant(e.node)),
       collections: edge.node.collections.edges.map((e: any) => e.node),
     })),
     pagination: {
@@ -247,7 +273,7 @@ export async function fetchProductById({ shop, id }: { shop: string; id: string 
   const gid = id.startsWith("gid://") ? id : `gid://shopify/Product/${id}`;
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
@@ -276,7 +302,7 @@ export async function fetchProductById({ shop, id }: { shop: string; id: string 
     data: {
       ...product,
       images: product.images.edges.map((e: any) => e.node),
-      variants: product.variants.edges.map((e: any) => e.node),
+      variants: product.variants.edges.map((e: any) => flattenVariant(e.node)),
       collections: product.collections.edges.map((e: any) => e.node),
     },
   };

@@ -1,4 +1,5 @@
 import { getShopSession } from "../lib/api-auth.server";
+import { apiVersion } from "../shopify.server";
 
 const INVENTORY_LEVELS_QUERY = `#graphql
   query getInventoryLevels($first: Int!, $after: String) {
@@ -23,7 +24,10 @@ const INVENTORY_LEVELS_QUERY = `#graphql
             edges {
               node {
                 id
-                available
+                quantities(names: ["available", "committed", "on_hand"]) {
+                  name
+                  quantity
+                }
                 item {
                   id
                   sku
@@ -90,6 +94,23 @@ interface FetchParams {
   locationId?: string;
 }
 
+/**
+ * Flatten inventory level: extract "available" from quantities array for backward compat.
+ */
+function flattenInventoryLevel(node: any) {
+  const { quantities, ...rest } = node;
+  const availableQty = quantities?.find((q: any) => q.name === "available");
+  const committedQty = quantities?.find((q: any) => q.name === "committed");
+  const onHandQty = quantities?.find((q: any) => q.name === "on_hand");
+  return {
+    ...rest,
+    available: availableQty?.quantity ?? 0,
+    committed: committedQty?.quantity ?? 0,
+    onHand: onHandQty?.quantity ?? 0,
+    quantities: quantities ?? [],
+  };
+}
+
 export async function fetchInventoryLevels({ shop, limit = 50, cursor }: FetchParams) {
   const session = await getShopSession(shop);
   const shopDomain = session.shop;
@@ -98,7 +119,7 @@ export async function fetchInventoryLevels({ shop, limit = 50, cursor }: FetchPa
   const first = Math.min(Math.max(limit, 1), 250);
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
@@ -120,7 +141,7 @@ export async function fetchInventoryLevels({ shop, limit = 50, cursor }: FetchPa
 
   const locations = json.data.locations.edges.map((locEdge: any) => {
     const loc = locEdge.node;
-    const levels = loc.inventoryLevels.edges.map((e: any) => e.node);
+    const levels = loc.inventoryLevels.edges.map((e: any) => flattenInventoryLevel(e.node));
     const pageInfo = loc.inventoryLevels.pageInfo;
 
     return {
@@ -152,7 +173,7 @@ export async function fetchLocations({ shop }: { shop: string }) {
   const accessToken = session.accessToken;
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {

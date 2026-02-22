@@ -1,5 +1,5 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { authenticateApiRequest, requireScope, jsonResponse, errorResponse } from "../lib/api-auth.server";
+import { authenticateApiRequest, requireScope, jsonResponse, errorResponse, handleApiError } from "../lib/api-auth.server";
 import { fetchCustomerById } from "../services/customers.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
@@ -20,7 +20,6 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
     return jsonResponse(result);
   } catch (error) {
-    if (error instanceof Response) throw error;
-    return errorResponse("Internal Server Error", (error as Error).message, 500);
+    return handleApiError(error, `/api/v1/customers/${params.id}`);
   }
 };

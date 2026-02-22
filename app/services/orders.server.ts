@@ -1,4 +1,5 @@
 import { getShopSession } from "../lib/api-auth.server";
+import { apiVersion } from "../shopify.server";
 
 const ORDERS_QUERY = `#graphql
   query getOrders($first: Int!, $after: String, $query: String) {
@@ -70,7 +71,7 @@ const ORDERS_QUERY = `#graphql
             province
             provinceCode
             country
-            countryCodeV2
+            countryCode
             zip
             phone
             company
@@ -84,7 +85,7 @@ const ORDERS_QUERY = `#graphql
             province
             provinceCode
             country
-            countryCodeV2
+            countryCode
             zip
             phone
             company
@@ -208,7 +209,7 @@ const ORDER_BY_ID_QUERY = `#graphql
         province
         provinceCode
         country
-        countryCodeV2
+        countryCode
         zip
         phone
         company
@@ -222,7 +223,7 @@ const ORDER_BY_ID_QUERY = `#graphql
         province
         provinceCode
         country
-        countryCodeV2
+        countryCode
         zip
         phone
         company
@@ -305,7 +306,7 @@ export async function fetchOrders({ shop, limit = 50, cursor, query }: FetchPara
   const first = Math.min(Math.max(limit, 1), 250);
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
@@ -347,7 +348,7 @@ export async function fetchOrderById({ shop, id }: { shop: string; id: string })
   const gid = id.startsWith("gid://") ? id : `gid://shopify/Order/${id}`;
 
   const response = await fetch(
-    `https://${shopDomain}/admin/api/2026-04/graphql.json`,
+    `https://${shopDomain}/admin/api/${apiVersion}/graphql.json`,
     {
       method: "POST",
       headers: {
