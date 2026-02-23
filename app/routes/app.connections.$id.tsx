@@ -33,7 +33,8 @@ const CRM_TYPES = [
 
 // ── Loader ──────────────────────────────────────────────
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const shop = session.shop;
 
   const connection = await db.crmConnection.findUnique({
     where: { id: params.id },
@@ -47,7 +48,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     },
   });
 
-  if (!connection) {
+  if (!connection || connection.shop !== shop) {
     throw new Response("Connection not found", { status: 404 });
   }
 
@@ -67,8 +68,15 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 // ── Action ──────────────────────────────────────────────
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   const { session } = await authenticate.admin(request);
+  const shop = session.shop;
   const formData = await request.formData();
   const actionType = formData.get("_action") as string;
+
+  // Verify ownership: the connection must belong to the current shop
+  const ownerCheck = await db.crmConnection.findUnique({ where: { id: params.id } });
+  if (!ownerCheck || ownerCheck.shop !== shop) {
+    throw new Response("Not found", { status: 404 });
+  }
 
   try {
     if (actionType === "generate_api_key") {
@@ -129,20 +137,15 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (actionType === "update_connection") {
       const newName = (formData.get("connectionName") as string)?.trim();
       const newType = formData.get("crmType") as string;
-      const newShopDomain = (formData.get("shopDomain") as string)?.trim();
       if (!newName) return { newApiKey: null, newOAuth: null, error: "Connection name cannot be empty" };
 
       const updateData: Record<string, string> = {};
       if (newName) updateData.name = newName;
       if (newType) updateData.type = newType;
-      if (newShopDomain) updateData.shop = newShopDomain;
+      // Note: shop domain cannot be changed — it is locked to the installing store
 
       await db.crmConnection.update({ where: { id: params.id }, data: updateData });
 
-      if (newShopDomain) {
-        await db.apiKey.updateMany({ where: { connectionId: params.id }, data: { shop: newShopDomain } });
-        await db.oAuthClient.updateMany({ where: { connectionId: params.id }, data: { shop: newShopDomain } });
-      }
       return { newApiKey: null, newOAuth: null, error: null };
     }
   } catch (err) {
@@ -231,7 +234,7 @@ export default function ConnectionDetail() {
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState(connection.name);
   const [editType, setEditType] = useState(connection.type);
-  const [editShop, setEditShop] = useState(connection.shop);
+  // Shop domain is read-only — locked to the installing store
 
   // ── Inline API Key form state ────────────────────────
   const [showKeyForm, setShowKeyForm] = useState(false);
@@ -255,7 +258,6 @@ export default function ConnectionDetail() {
     fd.set("_action", "update_connection");
     fd.set("connectionName", editName);
     fd.set("crmType", editType);
-    fd.set("shopDomain", editShop);
     submit(fd, { method: "post" });
     setEditing(false);
   };
@@ -382,13 +384,14 @@ export default function ConnectionDetail() {
                     {CRM_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                 </div>
-                <div>
-                  <label style={labelStyle}>Store Domain</label>
-                  <input type="text" value={editShop} onChange={(e) => setEditShop(e.target.value)} style={inputStyle} />
+                <div style={{ padding: "10px 14px", backgroundColor: "#f6f6f7", borderRadius: "8px" }}>
+                  <span style={{ fontSize: "13px", color: "#6d7175" }}>Store: </span>
+                  <strong style={{ fontSize: "13px" }}>{connection.shop}</strong>
+                  <span style={{ fontSize: "11px", color: "#8c9196", marginLeft: "8px" }}>(locked)</span>
                 </div>
                 <div style={{ display: "flex", gap: "8px" }}>
                   <s-button variant="primary" onClick={handleSaveConnection} disabled={isSubmitting || undefined}>Save</s-button>
-                  <s-button onClick={() => { setEditing(false); setEditName(connection.name); setEditType(connection.type); setEditShop(connection.shop); }}>Cancel</s-button>
+                  <s-button onClick={() => { setEditing(false); setEditName(connection.name); setEditType(connection.type); }}>Cancel</s-button>
                 </div>
               </div>
             </div>

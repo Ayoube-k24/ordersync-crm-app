@@ -134,6 +134,7 @@ describe("Connections list action", () => {
     mockDb.crmConnection.findUnique.mockResolvedValue({
       id: "conn-1",
       status: "active",
+      shop: "test-shop.myshopify.com",
     });
 
     const formData = new FormData();
@@ -159,6 +160,7 @@ describe("Connections list action", () => {
     mockDb.crmConnection.findUnique.mockResolvedValue({
       id: "conn-2",
       status: "inactive",
+      shop: "test-shop.myshopify.com",
     });
 
     const formData = new FormData();
@@ -180,7 +182,43 @@ describe("Connections list action", () => {
     });
   });
 
+  it("rejects action for connection from another shop", async () => {
+    mockDb.crmConnection.findUnique.mockResolvedValue({
+      id: "conn-other",
+      status: "active",
+      shop: "other-shop.myshopify.com",
+    });
+
+    const formData = new FormData();
+    formData.append("_action", "toggle");
+    formData.append("connectionId", "conn-other");
+
+    try {
+      await connectionsAction({
+        request: new Request("http://localhost/app/connections", {
+          method: "POST",
+          body: formData,
+        }),
+        params: {},
+        context: {},
+      } as any);
+      expect.unreachable("Should have thrown");
+    } catch (e: any) {
+      expect(e).toBeInstanceOf(Response);
+      expect(e.status).toBe(404);
+    }
+
+    // Should NOT have modified the connection
+    expect(mockDb.crmConnection.update).not.toHaveBeenCalled();
+  });
+
   it("deletes connection and all related data", async () => {
+    mockDb.crmConnection.findUnique.mockResolvedValue({
+      id: "conn-1",
+      shop: "test-shop.myshopify.com",
+      status: "active",
+    });
+
     const formData = new FormData();
     formData.append("_action", "delete");
     formData.append("connectionId", "conn-1");

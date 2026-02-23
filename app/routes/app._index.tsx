@@ -10,6 +10,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   const appUrl = (process.env.SHOPIFY_APP_URL || new URL(request.url).origin).replace(/\/$/, "");
 
+  const shop = session.shop;
+
   const [
     connectionsCount,
     activeConnectionsCount,
@@ -20,18 +22,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     successCount,
     errorCount,
   ] = await Promise.all([
-    db.crmConnection.count(),
-    db.crmConnection.count({ where: { status: "active" } }),
-    db.apiKey.count({ where: { isActive: true } }),
-    db.oAuthClient.count({ where: { isActive: true } }),
-    db.accessLog.count(),
+    db.crmConnection.count({ where: { shop } }),
+    db.crmConnection.count({ where: { shop, status: "active" } }),
+    db.apiKey.count({ where: { shop, isActive: true } }),
+    db.oAuthClient.count({ where: { shop, isActive: true } }),
+    db.accessLog.count({ where: { connection: { shop } } }),
     db.accessLog.findMany({
+      where: { connection: { shop } },
       orderBy: { createdAt: "desc" },
       take: 8,
       include: { connection: true },
     }),
-    db.accessLog.count({ where: { status: { lt: 400 } } }),
-    db.accessLog.count({ where: { status: { gte: 400 } } }),
+    db.accessLog.count({ where: { connection: { shop }, status: { lt: 400 } } }),
+    db.accessLog.count({ where: { connection: { shop }, status: { gte: 400 } } }),
   ]);
 
   return {

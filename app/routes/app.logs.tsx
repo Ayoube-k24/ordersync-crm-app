@@ -6,21 +6,25 @@ import db from "../db.server";
 
 // ── Loader ──────────────────────────────────────────────
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const shop = session.shop;
 
   const url = new URL(request.url);
   const page = parseInt(url.searchParams.get("page") || "1", 10);
   const limit = 50;
   const skip = (page - 1) * limit;
 
+  const shopFilter = { connection: { shop } };
+
   const [logs, total] = await Promise.all([
     db.accessLog.findMany({
+      where: shopFilter,
       orderBy: { createdAt: "desc" },
       take: limit,
       skip,
       include: { connection: true },
     }),
-    db.accessLog.count(),
+    db.accessLog.count({ where: shopFilter }),
   ]);
 
   const totalPages = Math.ceil(total / limit);

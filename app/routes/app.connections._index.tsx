@@ -6,9 +6,11 @@ import db from "../db.server";
 
 // ── Loader ──────────────────────────────────────────────
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const shop = session.shop;
 
   const connections = await db.crmConnection.findMany({
+    where: { shop },
     orderBy: { createdAt: "desc" },
     include: {
       apiKeys: { select: { id: true, keyPrefix: true, isActive: true, lastUsedAt: true, scopes: true } },
@@ -22,20 +24,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
 // ── Action ──────────────────────────────────────────────
 export const action = async ({ request }: ActionFunctionArgs) => {
-  await authenticate.admin(request);
+  const { session } = await authenticate.admin(request);
+  const shop = session.shop;
 
   const formData = await request.formData();
   const actionType = formData.get("_action") as string;
   const connectionId = formData.get("connectionId") as string;
 
+  // Verify ownership: the connection must belong to the current shop
+  const connection = await db.crmConnection.findUnique({ where: { id: connectionId } });
+  if (!connection || connection.shop !== shop) {
+    throw new Response("Not found", { status: 404 });
+  }
+
   if (actionType === "toggle") {
-    const connection = await db.crmConnection.findUnique({ where: { id: connectionId } });
-    if (connection) {
-      await db.crmConnection.update({
-        where: { id: connectionId },
-        data: { status: connection.status === "active" ? "inactive" : "active" },
-      });
-    }
+    await db.crmConnection.update({
+      where: { id: connectionId },
+      data: { status: connection.status === "active" ? "inactive" : "active" },
+    });
   }
 
   if (actionType === "delete") {
