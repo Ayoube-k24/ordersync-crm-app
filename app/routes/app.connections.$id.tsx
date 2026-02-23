@@ -108,6 +108,24 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       return { newApiKey: null, newOAuth: null, error: null };
     }
 
+    if (actionType === "update_api_key_scopes") {
+      const keyId = formData.get("keyId") as string;
+      const newScopes = formData.get("scopes") as string;
+      if (!keyId) return { newApiKey: null, newOAuth: null, error: "API Key ID is required" };
+      if (!newScopes) return { newApiKey: null, newOAuth: null, error: "At least one scope must be selected" };
+      await db.apiKey.update({ where: { id: keyId }, data: { scopes: newScopes } });
+      return { newApiKey: null, newOAuth: null, error: null };
+    }
+
+    if (actionType === "update_oauth_scopes") {
+      const oauthId = formData.get("oauthId") as string;
+      const newScopes = formData.get("scopes") as string;
+      if (!oauthId) return { newApiKey: null, newOAuth: null, error: "OAuth Client ID is required" };
+      if (!newScopes) return { newApiKey: null, newOAuth: null, error: "At least one scope must be selected" };
+      await db.oAuthClient.update({ where: { id: oauthId }, data: { scopes: newScopes } });
+      return { newApiKey: null, newOAuth: null, error: null };
+    }
+
     if (actionType === "update_connection") {
       const newName = (formData.get("connectionName") as string)?.trim();
       const newType = formData.get("crmType") as string;
@@ -226,6 +244,12 @@ export default function ConnectionDetail() {
   const [oauthRedirect, setOauthRedirect] = useState("");
   const [oauthScopes, setOauthScopes] = useState<string[]>(activeScopes.length > 0 ? [...activeScopes] : AVAILABLE_SCOPES.map((s) => s.value));
 
+  // ── Edit scopes state ─────────────────────────────────
+  const [editingScopesKeyId, setEditingScopesKeyId] = useState<string | null>(null);
+  const [editingScopesOAuthId, setEditingScopesOAuthId] = useState<string | null>(null);
+  const [editKeyScopes, setEditKeyScopes] = useState<string[]>([]);
+  const [editOAuthScopes, setEditOAuthScopes] = useState<string[]>([]);
+
   const handleSaveConnection = () => {
     const fd = new FormData();
     fd.set("_action", "update_connection");
@@ -276,6 +300,37 @@ export default function ConnectionDetail() {
 
   const toggleKeyScope = (s: string) => setKeyScopes((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]);
   const toggleOAuthScope = (s: string) => setOauthScopes((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]);
+
+  const toggleEditKeyScope = (s: string) => setEditKeyScopes((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]);
+  const toggleEditOAuthScope = (s: string) => setEditOAuthScopes((prev) => prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]);
+
+  const handleStartEditKeyScopes = (keyId: string, currentScopes: string) => {
+    setEditingScopesKeyId(keyId);
+    setEditKeyScopes(currentScopes.split(",").map((s: string) => s.trim()).filter(Boolean));
+  };
+
+  const handleSaveKeyScopes = (keyId: string) => {
+    const fd = new FormData();
+    fd.set("_action", "update_api_key_scopes");
+    fd.set("keyId", keyId);
+    fd.set("scopes", editKeyScopes.join(","));
+    submit(fd, { method: "post" });
+    setEditingScopesKeyId(null);
+  };
+
+  const handleStartEditOAuthScopes = (oauthId: string, currentScopes: string) => {
+    setEditingScopesOAuthId(oauthId);
+    setEditOAuthScopes(currentScopes.split(",").map((s: string) => s.trim()).filter(Boolean));
+  };
+
+  const handleSaveOAuthScopes = (oauthId: string) => {
+    const fd = new FormData();
+    fd.set("_action", "update_oauth_scopes");
+    fd.set("oauthId", oauthId);
+    fd.set("scopes", editOAuthScopes.join(","));
+    submit(fd, { method: "post" });
+    setEditingScopesOAuthId(null);
+  };
 
   const authLabel = authType === "both" ? "API Key + OAuth2" : authType === "oauth" ? "OAuth2" : "API Key";
   const isActive = connection.status === "active";
@@ -485,11 +540,43 @@ export default function ConnectionDetail() {
                   </div>
                   {/* Scopes */}
                   <div style={{ padding: "10px 16px", borderBottom: "1px solid #f1f2f3" }}>
-                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                      {key.scopes?.split(",").map((scope: string) => (
-                        <span key={scope} style={scopeChip}>{scope.trim()}</span>
-                      ))}
-                    </div>
+                    {editingScopesKeyId === key.id ? (
+                      <div>
+                        <div style={{ fontSize: "12px", fontWeight: 600, color: "#202223", marginBottom: "8px" }}>Edit Scopes</div>
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
+                          {AVAILABLE_SCOPES.map((s) => {
+                            const checked = editKeyScopes.includes(s.value);
+                            return (
+                              <label key={s.value} style={{
+                                display: "flex", alignItems: "center", gap: "6px", padding: "6px 12px",
+                                border: `1px solid ${checked ? "#008060" : "#c9cccf"}`, borderRadius: "8px",
+                                backgroundColor: checked ? "#f0fdf4" : "#fff", cursor: "pointer", fontSize: "13px",
+                              }}>
+                                <input type="checkbox" checked={checked} onChange={() => toggleEditKeyScope(s.value)} style={{ accentColor: "#008060" }} />
+                                {s.label}
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <s-button variant="primary" onClick={() => handleSaveKeyScopes(key.id)} disabled={isSubmitting || editKeyScopes.length === 0 || undefined}>
+                            {isSubmitting ? "Saving..." : "Save Scopes"}
+                          </s-button>
+                          <s-button onClick={() => setEditingScopesKeyId(null)}>Cancel</s-button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                          {key.scopes?.split(",").map((scope: string) => (
+                            <span key={scope} style={scopeChip}>{scope.trim()}</span>
+                          ))}
+                        </div>
+                        {isKeyActive && (
+                          <s-button size="micro" onClick={() => handleStartEditKeyScopes(key.id, key.scopes || "")}>✏️ Edit Scopes</s-button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {/* Meta */}
                   <div style={{ padding: "10px 16px", fontSize: "12px", color: "#6d7175" }}>
@@ -572,11 +659,43 @@ export default function ConnectionDetail() {
                   </div>
                   {/* Scopes */}
                   <div style={{ padding: "10px 16px", borderBottom: "1px solid #f1f2f3" }}>
-                    <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                      {client.scopes?.split(",").map((scope: string) => (
-                        <span key={scope} style={scopeChip}>{scope.trim()}</span>
-                      ))}
-                    </div>
+                    {editingScopesOAuthId === client.id ? (
+                      <div>
+                        <div style={{ fontSize: "12px", fontWeight: 600, color: "#202223", marginBottom: "8px" }}>Edit Scopes</div>
+                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }}>
+                          {AVAILABLE_SCOPES.map((s) => {
+                            const checked = editOAuthScopes.includes(s.value);
+                            return (
+                              <label key={s.value} style={{
+                                display: "flex", alignItems: "center", gap: "6px", padding: "6px 12px",
+                                border: `1px solid ${checked ? "#008060" : "#c9cccf"}`, borderRadius: "8px",
+                                backgroundColor: checked ? "#f0fdf4" : "#fff", cursor: "pointer", fontSize: "13px",
+                              }}>
+                                <input type="checkbox" checked={checked} onChange={() => toggleEditOAuthScope(s.value)} style={{ accentColor: "#008060" }} />
+                                {s.label}
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <div style={{ display: "flex", gap: "8px" }}>
+                          <s-button variant="primary" onClick={() => handleSaveOAuthScopes(client.id)} disabled={isSubmitting || editOAuthScopes.length === 0 || undefined}>
+                            {isSubmitting ? "Saving..." : "Save Scopes"}
+                          </s-button>
+                          <s-button onClick={() => setEditingScopesOAuthId(null)}>Cancel</s-button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", flexWrap: "wrap" }}>
+                        <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                          {client.scopes?.split(",").map((scope: string) => (
+                            <span key={scope} style={scopeChip}>{scope.trim()}</span>
+                          ))}
+                        </div>
+                        {isClientActive && (
+                          <s-button size="micro" onClick={() => handleStartEditOAuthScopes(client.id, client.scopes || "")}>✏️ Edit Scopes</s-button>
+                        )}
+                      </div>
+                    )}
                   </div>
                   {/* Meta */}
                   <div style={{ padding: "10px 16px", fontSize: "12px", color: "#6d7175" }}>
